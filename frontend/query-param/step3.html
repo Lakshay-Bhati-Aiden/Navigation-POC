@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Step 3 · Query parameter</title>
+  <link rel="stylesheet" href="../shared/style.css">
+</head>
+<body>
+  <h1>Step 3 of 3: Review</h1>
+  <dl id="summary" hidden>
+    <dt>Name</dt><dd id="name"></dd>
+    <dt>Email</dt><dd id="email"></dd>
+    <dt>Preference</dt><dd id="preference"></dd>
+    <dt>Created</dt><dd id="created"></dd>
+  </dl>
+  <p id="message">Loading…</p>
+  <a id="change-link" href="step2.html">Change preference</a>
+  <a href="step1.html">Start again</a>
+
+  <script src="../shared/api.js"></script>
+  <script src="../shared/debug.js"></script>
+  <script>
+    // Method 1 (query parameter): the record id travels in the URL, e.g. step2.html?id=7.
+    const id = new URLSearchParams(location.search).get("id");
+
+    if (!/^\d+$/.test(id ?? "")) {
+      location.replace("step1.html");
+    } else {
+      document.getElementById("change-link").href = `step2.html?id=${id}`;
+      loadReview();
+    }
+
+    async function loadReview() {
+      try {
+        const record = await apiRequest(`/api/records/${id}/review`);
+        document.getElementById("name").textContent = record.name;
+        document.getElementById("email").textContent = record.email;
+        document.getElementById("preference").textContent = record.preference;
+        document.getElementById("created").textContent =
+          new Date(record.created_at).toLocaleString();
+        document.getElementById("summary").hidden = false;
+        document.getElementById("message").textContent = "";
+      } catch (error) {
+        if (error.status === 404) location.replace("step1.html");
+        else if (error.status === 409) location.replace(`step2.html?id=${id}`);
+        else document.getElementById("message").textContent = error.message;
+      }
+    }
+  </script>
+</body>
+</html>

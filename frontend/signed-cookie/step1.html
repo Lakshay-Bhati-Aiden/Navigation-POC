@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Step 1 · Signed cookie</title>
+  <link rel="stylesheet" href="../shared/style.css">
+</head>
+<body>
+  <h1>Step 1 of 3: Your details</h1>
+  <form id="details-form">
+    <label>Name <input name="name" required maxlength="100"></label>
+    <label>Email <input name="email" type="email" required></label>
+    <button type="submit">Next</button>
+  </form>
+  <p id="message"></p>
+
+  <script src="../shared/api.js"></script>
+  <script src="../shared/debug.js"></script>
+  <script>
+    const form = document.getElementById("details-form");
+    const message = document.getElementById("message");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = form.elements.name.value;
+      const email = form.elements.email.value;
+      try {
+        await apiRequest("/api/signed/record", "POST", { name, email });
+        location.assign("step2.html");
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+  </script>
+</body>
+</html>

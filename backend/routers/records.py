@@ -1,3 +1,5 @@
+"""Methods 1-3: the page sends the record id in the URL path (/api/records/7)."""
+
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Step 2 · Query parameter</title>
+  <link rel="stylesheet" href="../shared/style.css">
+</head>
+<body>
+  <h1>Step 2 of 3: Newsletter preference</h1>
+  <p id="greeting">Loading…</p>
+  <form id="preference-form">
+    <label><input type="radio" name="preference" value="daily" required> Daily</label>
+    <label><input type="radio" name="preference" value="weekly"> Weekly</label>
+    <label><input type="radio" name="preference" value="monthly"> Monthly</label>
+    <button type="submit">Next</button>
+  </form>
+  <p id="message"></p>
+  <a href="step1.html">Start again</a>
+
+  <script src="../shared/api.js"></script>
+  <script src="../shared/debug.js"></script>
+  <script>
+    // Method 1 (query parameter): the record id travels in the URL, e.g. step2.html?id=7.
+    const id = new URLSearchParams(location.search).get("id");
+    const form = document.getElementById("preference-form");
+    const message = document.getElementById("message");
+
+    // Client-side step guard: no valid id in the URL → back to Step 1.
+    if (!/^\d+$/.test(id ?? "")) {
+      location.replace("step1.html");
+    } else {
+      loadRecord();
+    }
+
+    async function loadRecord() {
+      try {
+        const record = await apiRequest(`/api/records/${id}`);
+        document.getElementById("greeting").textContent =
+          `Hi ${record.name}, how often should we email you?`;
+        if (record.preference) form.elements.preference.value = record.preference;
+      } catch (error) {
+        if (error.status === 404) location.replace("step1.html");
+        else message.textContent = error.message;
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await apiRequest(`/api/records/${id}/preference`, "PATCH", {
+          preference: form.elements.preference.value,
+        });
+        location.assign(`step3.html?id=${id}`);
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,3 +1,5 @@
+"""JSON shapes: what the browser may send, and what the API sends back."""
+
 from datetime import datetime
 from typing import Literal
 

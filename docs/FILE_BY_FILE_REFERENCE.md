@@ -1,18 +1,8 @@
 # File-by-File Reference: Navigation POC
 
 A quick-lookup reference for **every file** in the project: what it is, what it contains, what it depends on, and what depends on it.
-For the slow, beginner-friendly explanation of the code, read [COMPLETE_PROJECT_WALKTHROUGH.md](COMPLETE_PROJECT_WALKTHROUGH.md).
+For a detailed explanation of the code, see [COMPLETE_PROJECT_WALKTHROUGH.md](COMPLETE_PROJECT_WALKTHROUGH.md).
 
-> **How to read the labels used in all these documents**
->
-> | Label | Meaning |
-> |---|---|
-> | **[CODE]** | Verified by reading the source file. |
-> | **[RUNTIME]** | Observed while the app was running (reported during development, or visible as files the running app produced). |
-> | **[INFERRED]** | Follows from documented behaviour of a library or the browser, but was not observed in this project. |
-> | **[UNKNOWN]** | Cannot be determined from the files. |
->
-> Snapshot: the project as it was on 28 Nov 2026 in `C:\dev\navigation-poc`.
 
 ---
 
@@ -20,7 +10,7 @@ For the slow, beginner-friendly explanation of the code, read [COMPLETE_PROJECT_
 
 ```
 navigation-poc/
-├── .env                         secrets (DATABASE_URL); git-ignored; not read for these docs
+├── .env                         secrets (DATABASE_URL); git-ignored, never committed
 ├── .env.example                 sanitized template of .env
 ├── .gitignore                   files Git must never track
 ├── requirements.txt             exact Python package versions (pip freeze)
@@ -34,8 +24,7 @@ navigation-poc/
 │   ├── routers/
 │   │   ├── __init__.py          empty: marks "routers" as a package
 │   │   ├── records.py           Methods 1–3 API: /api/records/...
-│   │   ├── session_flow.py      Method 4 API: /api/session/...
-│   │   └── signed_flow.py       LEFTOVER: not imported anywhere (see section 7)
+│   │   └── session_flow.py      Method 4 API: /api/session/...
 │   └── sql/
 │       └── procedures.sql       optional stored procedure: delete expired sessions
 ├── frontend/
@@ -47,16 +36,14 @@ navigation-poc/
 │   ├── query-param/             Method 1: step1.html, step2.html, step3.html
 │   ├── session-storage/         Method 2: step1.html, step2.html, step3.html
 │   ├── local-storage/           Method 3: step1.html, step2.html, step3.html
-│   ├── cookie-session/          Method 4: step1.html, step2.html, step3.html
-│   └── signed-cookie/           LEFTOVER: not linked from index.html (see section 7)
-├── Claude outputs/
-│   └── navigation-flow-diagrams.html   diagram page saved by the Claude app; not part of the app
+│   └── cookie-session/          Method 4: step1.html, step2.html, step3.html
+├── README.md                    project overview and quick start
 ├── docs/                        these documentation files
 ├── venv/                        virtual environment (Python 3.13.15); git-ignored
 └── .git/                        Git repository data
 ```
 
-Python caches (`__pycache__/`) also appear inside `backend/` and `backend/routers/` after the app has run. **[RUNTIME]** Their file names contain `cpython-313`, which is evidence that Python 3.13 imported these modules.
+Python caches (`__pycache__/`) also appear inside `backend/` and `backend/routers/` after the app has run. Their file names contain `cpython-313`, which is evidence that Python 3.13 imported these modules.
 
 ---
 
@@ -65,6 +52,7 @@ Python caches (`__pycache__/`) also appear inside `backend/` and `backend/router
 | Relative path | Type | Category | One-line purpose |
 |---|---|---|---|
 | `.env` | text (KEY=value) | configuration (secret) | Holds the real `DATABASE_URL`. Never committed. |
+| `README.md` | Markdown | documentation | Project overview, quick start, links to the docs. |
 | `.env.example` | text | configuration (template) | Shows which settings `.env` needs, with fake values. |
 | `.gitignore` | text | Git configuration | Keeps `venv/`, `.env`, `__pycache__/`, `*.dump` out of Git. |
 | `requirements.txt` | text | dependency list | Exact package versions to recreate the venv. |
@@ -77,7 +65,6 @@ Python caches (`__pycache__/`) also appear inside `backend/` and `backend/router
 | `backend/routers/__init__.py` | Python (empty) | package marker | Lets `backend.routers.records` be imported. |
 | `backend/routers/records.py` | Python | router | Endpoints for Methods 1–3 (id in the URL path). |
 | `backend/routers/session_flow.py` | Python | router | Endpoints for Method 4 (record found via the session cookie). |
-| `backend/routers/signed_flow.py` | Python | router (unused) | Leftover from an abandoned variant. Not loaded. |
 | `backend/sql/procedures.sql` | SQL | database script | Defines `nav_delete_expired_sessions()`. Run manually with psql. |
 | `frontend/index.html` | HTML | page | Start page: links to the four Step 1 pages. |
 | `frontend/shared/api.js` | JavaScript | shared script | `apiRequest()` + `readErrorMessage()`: all API calls go through here. |
@@ -87,8 +74,6 @@ Python caches (`__pycache__/`) also appear inside `backend/` and `backend/router
 | `frontend/session-storage/step1–3.html` | HTML + inline JS | Method 2 pages | Keep the id in `sessionStorage`. |
 | `frontend/local-storage/step1–3.html` | HTML + inline JS | Method 3 pages | Keep the id in `localStorage`. |
 | `frontend/cookie-session/step1–3.html` | HTML + inline JS | Method 4 pages | Keep **no** id; the server uses the `nav_session` cookie. |
-| `frontend/signed-cookie/step1–3.html` | HTML + inline JS | pages (unused) | Leftover from the abandoned variant. They call `/api/signed/...`, which no longer exists. |
-| `Claude outputs/navigation-flow-diagrams.html` | HTML | generated document | Rendered sequence diagrams. Not part of the application. |
 
 ### By category
 
@@ -96,7 +81,7 @@ Python caches (`__pycache__/`) also appear inside `backend/` and `backend/router
 |---|---|
 | Backend | everything under `backend/` |
 | Frontend | everything under `frontend/` |
-| HTML pages | `index.html` + 12 step pages (+ 3 unused in `signed-cookie/`) |
+| HTML pages | `index.html` + 12 step pages |
 | JavaScript | `shared/api.js`, `shared/debug.js`, plus one inline `<script>` per step page |
 | CSS | `shared/style.css` |
 | Models | `backend/models.py` |
@@ -108,14 +93,14 @@ Python caches (`__pycache__/`) also appear inside `backend/` and `backend/router
 | Environment / configuration | `.env`, `.env.example`, `.gitignore` |
 | Dependencies | `requirements.txt` (and the installed packages in `venv/`) |
 | Database scripts | `backend/sql/procedures.sql` |
-| **Test files** | **None exist. [CODE]** No `tests/` folder, no `test_*.py`, and `pytest` is not in `requirements.txt`. |
-| Documentation | `docs/` (these files). There is **no `README.md`** yet. |
+| **Test files** | **None exist.** No `tests/` folder, no `test_*.py`, and `pytest` is not in `requirements.txt`. |
+| Documentation | `README.md` and `docs/` (these files) |
 
 ---
 
 ## 3. Dependency maps
 
-### 3.1 Backend imports (who imports whom) [CODE]
+### 3.1 Backend imports (who imports whom)
 
 ```mermaid
 flowchart LR
@@ -140,7 +125,7 @@ flowchart LR
 Each arrow means **"imports something from"**. For example, `records.py → services.py` means `records.py` contains `from backend import services`.
 Notice that **nothing imports `main.py`** except Uvicorn itself (`uvicorn backend.main:app`), and **`schemas.py` imports nothing from the project**: it only uses Pydantic.
 
-### 3.2 Frontend: which page loads which shared file and calls which endpoint [CODE]
+### 3.2 Frontend: which page loads which shared file and calls which endpoint
 
 | Page | Loads | Calls (via `apiRequest`) |
 |---|---|---|
@@ -152,7 +137,7 @@ Notice that **nothing imports `main.py`** except Uvicorn itself (`uvicorn backen
 | `cookie-session/step2.html` | same three | `GET /api/session/record`, `PATCH /api/session/record/preference` |
 | `cookie-session/step3.html` | same three | `GET /api/session/record/review`, `POST /api/session/logout` |
 
-All pages, including the HTML, CSS and JS files themselves, are **served by the same Uvicorn process**, through the `StaticFiles` mount in `main.py`. **[CODE]**
+All pages, including the HTML, CSS and JS files themselves, are **served by the same Uvicorn process**, through the `StaticFiles` mount in `main.py`.
 
 ---
 
@@ -162,23 +147,22 @@ All pages, including the HTML, CSS and JS files themselves, are **served by the 
 
 #### `.env` (git-ignored)
 - **Purpose:** holds `DATABASE_URL`, which includes the database password.
-- **Read by:** `backend/database.py` → `load_dotenv()` then `os.getenv("DATABASE_URL")`. **[CODE]**
-- **Contents:** **[UNKNOWN]**. Not opened for this documentation, on purpose. Its size grew after the abandoned signed-cookie step, so it probably also contains an unused `SESSION_SECRET` line. **[INFERRED]**
-- **If missing:** the app stops at start-up with `RuntimeError: DATABASE_URL is not set. Did you create .env?` (raised in `database.py`). **[CODE]**
+- **Read by:** `backend/database.py` → `load_dotenv()` then `os.getenv("DATABASE_URL")`.
+- **Required setting:** `DATABASE_URL` (format shown in `.env.example`). The file is git-ignored, so it never appears in the repository.
+- **If missing:** the app stops at start-up with `RuntimeError: DATABASE_URL is not set. Did you create .env?` (raised in `database.py`).
 
 #### `.env.example`
 ```
 # Copy this file to .env and fill in real values
 DATABASE_URL=postgresql+psycopg://aiden_user:CHANGE_ME@localhost:5432/aiden
 ```
-- **Purpose:** a committed template that shows which settings are needed, without real secrets. **[CODE]**
+- **Purpose:** a committed template that shows which settings are needed, without real secrets.
 - **URL parts:** `postgresql` (dialect) + `psycopg` (driver, psycopg 3) · `aiden_user` (database user) · `CHANGE_ME` (password placeholder) · `localhost:5432` (host:port) · `aiden` (database name).
 
 #### `.gitignore`
-Ignores `venv/`, `.env`, `__pycache__/`, `*.dump`. **[CODE]**
-**Not ignored:** `Claude outputs/` (a 2.2 MB HTML file). It will be committed by `git add .` unless you delete it or add it to `.gitignore`. **[CODE]**
+Ignores `venv/`, `.env`, `__pycache__/`, `*.dump`, and `cookies.txt` (the cookie file created by the curl tests, which contains a session token).
 
-#### `requirements.txt` (pip freeze output) [CODE]
+#### `requirements.txt` (pip freeze output)
 
 | Package | Version | Why it is here |
 |---|---|---|
@@ -193,21 +177,20 @@ Ignores `venv/`, `.env`, `__pycache__/`, `*.dump`. **[CODE]**
 | `psycopg`, `psycopg-binary` | 3.3.9 | PostgreSQL driver used by SQLAlchemy |
 | `python-dotenv` | 1.2.4 | Loads `.env` |
 | `anyio`, `typing_extensions`, `typing-inspection`, `annotated-types`, `annotated-doc`, `tzdata` | various | Support libraries pulled in by the above |
-| `opentelemetry-api` | 1.45.2 | Pulled in by one of the above packages **[INFERRED]**. Not used by project code **[CODE]** |
-| `itsdangerous` | 2.2.0 | **Leftover:** installed for the abandoned signed-cookie variant. Not used by the current code **[CODE]** |
+| `opentelemetry-api` | 1.45.2 | Pulled in by one of the above packages. Not used by project code |
 
-**Not present:** `pytest`, `httpx` (needed for FastAPI's `TestClient`), `jinja2`. **[CODE]**
+**Not present:** `pytest`, `httpx` (needed for FastAPI's `TestClient`), `jinja2`.
 
 #### `venv/pyvenv.cfg`
-Records the Python that created the venv: **version = 3.13.15**. **[CODE]**
+Records the Python that created the venv: **version = 3.13.15**.
 
 ---
 
 ### 4.2 Backend files
 
 #### `backend/__init__.py` and `backend/routers/__init__.py`
-Empty files. They mark the folders as **packages**, so imports like `from backend.routers import records` work and `uvicorn backend.main:app` can find the app. **[CODE]**
-*If removed:* Python 3 usually still imports them as "namespace packages" **[INFERRED]**, but keeping them is clearer and avoids tool confusion.
+Empty files. They mark the folders as **packages**, so imports like `from backend.routers import records` work and `uvicorn backend.main:app` can find the app.
+*If removed:* Python 3 usually still imports them as "namespace packages", but keeping them is clearer and avoids tool confusion.
 
 #### `backend/database.py`
 
@@ -221,7 +204,7 @@ Empty files. They mark the folders as **packages**, so imports like `from backen
 
 - **Depends on:** `python-dotenv`, `os`, `sqlalchemy`, `.env`.
 - **Used by:** `main.py` (`Base`, `engine`), `models.py` (`Base`), `records.py` and `session_flow.py` (`get_db`).
-- **If `db.close()` were removed:** connections would leak, and after about 15 requests new requests would wait and then fail (pool exhausted). **[INFERRED]** from SQLAlchemy's default pool size 5 + overflow 10.
+- **If `db.close()` were removed:** connections would leak, and after about 15 requests new requests would wait and then fail (pool exhausted). from SQLAlchemy's default pool size 5 + overflow 10.
 
 #### `backend/models.py`
 
@@ -232,8 +215,8 @@ Empty files. They mark the folders as **packages**, so imports like `from backen
 
 - **Depends on:** `backend.database.Base`, SQLAlchemy.
 - **Used by:** `main.py` (import registers the tables), `services.py`, `session_flow.py` (`NavSession` type hint).
-- **Important:** models only **describe** tables. Saving and loading happen in `services.py`. **[CODE]**
-- **If the import in `main.py` were removed:** `Base.metadata.create_all()` would know no tables, so a **fresh** database would get no tables and every request would fail with "relation does not exist". **[INFERRED]** (Your existing tables would remain, because `create_all` never drops anything.)
+- **Important:** models only **describe** tables. Saving and loading happen in `services.py`.
+- **If the import in `main.py` were removed:** `Base.metadata.create_all()` would know no tables, so a **fresh** database would get no tables and every request would fail with "relation does not exist". (Your existing tables would remain, because `create_all` never drops anything.)
 
 #### `backend/schemas.py`
 
@@ -245,7 +228,7 @@ Empty files. They mark the folders as **packages**, so imports like `from backen
 | `RecordOut` | Pydantic model | every response that returns a record | `id`, `name`, `email`, `preference` (str or null), `created_at`. `from_attributes=True` lets it read a `NavRecord` object |
 
 - **Used by:** `records.py`, `session_flow.py`, `services.py` (type hint `RecordCreate`).
-- **Effect:** invalid bodies are rejected with **422** *before* any router function runs. **[INFERRED]** from FastAPI's documented behaviour, and consistent with the code.
+- **Effect:** invalid bodies are rejected with **422** *before* any router function runs. from FastAPI's documented behaviour, and consistent with the code.
 
 #### `backend/services.py`
 
@@ -264,11 +247,11 @@ Empty files. They mark the folders as **packages**, so imports like `from backen
 | `delete_session(db, token)` | function | → None | if the row exists: `db.delete`, `db.commit` | `session_flow.logout` |
 
 - **Depends on:** `secrets`, `datetime`, SQLAlchemy `Session` (type hint), `models`, `schemas`.
-- **Knows nothing about HTTP:** no status codes, no FastAPI imports. **[CODE]**
+- **Knows nothing about HTTP:** no status codes, no FastAPI imports.
 
 #### `backend/routers/records.py` (Methods 1–3)
 
-Router prefix: `/api/records` · tag: `records` **[CODE]**
+Router prefix: `/api/records` · tag: `records`
 
 | Function | Method + path | Parameters (and where they come from) | Calls | Success |
 |---|---|---|---|---|
@@ -281,7 +264,7 @@ Note: the router function `create_record` and the service function `services.cre
 
 #### `backend/routers/session_flow.py` (Method 4)
 
-Router prefix: `/api/session` · tag: `cookie session` · `COOKIE_NAME = "nav_session"` **[CODE]**
+Router prefix: `/api/session` · tag: `cookie session` · `COOKIE_NAME = "nav_session"`
 
 | Function | Kind | Method + path | Parameters | Calls | Success |
 |---|---|---|---|---|---|
@@ -292,11 +275,11 @@ Router prefix: `/api/session` · tag: `cookie session` · `COOKIE_NAME = "nav_se
 | `review_my_record` | route | `GET /api/session/record/review` | `user_session`, `db` | `services.get_review` | 200 |
 | `logout` | route | `POST /api/session/logout` | `response`, `token` (cookie), `db` | `services.delete_session`, `response.delete_cookie(COOKIE_NAME)` | **204** |
 
-Cookie settings in `set_cookie` **[CODE]**: `max_age = 1800` (30 min), `httponly=True`, `samesite="lax"`, `secure=False` (comment: must be True in production).
+Cookie settings in `set_cookie`: `max_age = 1800` (30 min), `httponly=True`, `samesite="lax"`, `secure=False` (comment: must be True in production).
 
 #### `backend/main.py` (entry point)
 
-| Line(s) | What happens **[CODE]** |
+| Line(s) | What happens |
 |---|---|
 | imports | FastAPI, `Request`, `JSONResponse`, `StaticFiles`, `models` (registers tables), `services`, `Base`, `engine`, both routers |
 | `FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"` | absolute path to `frontend/`, independent of the terminal's current folder |
@@ -308,11 +291,11 @@ Cookie settings in `set_cookie` **[CODE]**: `max_age = 1800` (30 min), `httponly
 | `app.include_router(records.router)`, `app.include_router(session_flow.router)` | attach the API routes |
 | `app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")` | serve `frontend/` for every other path. **Must stay last** |
 
-**Not present [CODE]:** no CORS middleware (not needed: one origin), no health route, no authentication, no logging configuration.
+**Not present:** no CORS middleware (not needed: one origin), no health route, no authentication, no logging configuration.
 
 #### `backend/sql/procedures.sql`
-Defines `PROCEDURE nav_delete_expired_sessions()` → `DELETE FROM nav_sessions WHERE expires_at < now();` **[CODE]**
-Not called by any Python code. **[CODE]** Whether it was ever loaded into your database is **[UNKNOWN]**. Check with `\df nav_*` in psql.
+Defines `PROCEDURE nav_delete_expired_sessions()` → `DELETE FROM nav_sessions WHERE expires_at < now();`
+Not called by any Python code. To check whether it has been loaded into the database, run `\df nav_*` in psql.
 
 ---
 
@@ -320,7 +303,7 @@ Not called by any Python code. **[CODE]** Whether it was ever loaded into your d
 
 #### `frontend/shared/api.js`
 
-| Function | Input | Output | Behaviour **[CODE]** |
+| Function | Input | Output | Behaviour |
 |---|---|---|---|
 | `apiRequest(path, method = "GET", body)` | relative path, HTTP method, optional object | parsed JSON (or `null`) | Builds `fetch` options. Adds `Content-Type: application/json` + `JSON.stringify(body)` only when a body is given. Network failure → `Error("Cannot reach the server. Is Uvicorn running?")`. Non-2xx → `Error` with `.status` |
 | `readErrorMessage(data, status)` | parsed body, status | string | Uses `data.detail` (string) or joins Pydantic's list of `msg`s, or `Request failed (status)` |
@@ -329,7 +312,7 @@ Used by all 12 step pages. Because paths are relative (`/api/...`), requests go 
 
 #### `frontend/shared/debug.js`
 
-| Function | Behaviour **[CODE]** |
+| Function | Behaviour |
 |---|---|
 | `renderDebugPanel(fromPageCache)` | Removes any old panel, then builds an `<aside class="debug-panel">` listing: *Arrived by* (`performance.getEntriesByType("navigation")[0].type`, or "back_forward (restored from page cache)"), *URL*, *Query string*, *sessionStorage*, *localStorage*, *Cookies visible to JS* (`document.cookie`), *History entries in this tab* (`history.length`) |
 | `window.addEventListener("pageshow", ...)` | Calls `renderDebugPanel(event.persisted)` on every page show, including Back/Forward restores from the page cache |
@@ -337,12 +320,12 @@ Used by all 12 step pages. Because paths are relative (`/api/...`), requests go 
 Loaded by `index.html` and all 12 step pages. Read-only: it never changes storage or navigation.
 
 #### `frontend/shared/style.css`
-`body` layout (system font, 40rem column, centred), block labels, button/link spacing, `dt`/`dd` list styling, `.debug-panel` look (grey background, dashed border, monospace, `word-break: break-all`). **[CODE]**
+`body` layout (system font, 40rem column, centred), block labels, button/link spacing, `dt`/`dd` list styling, `.debug-panel` look (grey background, dashed border, monospace, `word-break: break-all`).
 
 #### `frontend/index.html`
-Ordered list of links: `query-param/step1.html`, `session-storage/step1.html`, `local-storage/step1.html`, `cookie-session/step1.html`. Loads `shared/style.css` and `shared/debug.js`. **[CODE]**
+Ordered list of links: `query-param/step1.html`, `session-storage/step1.html`, `local-storage/step1.html`, `cookie-session/step1.html`. Loads `shared/style.css` and `shared/debug.js`.
 
-#### Step pages: common HTML elements [CODE]
+#### Step pages: common HTML elements
 
 | Page | Elements |
 |---|---|
@@ -352,7 +335,7 @@ Ordered list of links: `query-param/step1.html`, `session-storage/step1.html`, `
 | `query-param/step3.html` only | the "Change preference" link has `id="change-link"`; its `href` is rebuilt with the id |
 | `cookie-session/step3.html` only | `<button id="logout" type="button">Log out</button>` |
 
-#### Step pages: inline script functions [CODE]
+#### Step pages: inline script functions
 
 | Page group | Step 1 | Step 2 | Step 3 |
 |---|---|---|---|
@@ -363,7 +346,7 @@ Ordered list of links: `query-param/step1.html`, `session-storage/step1.html`, `
 
 ---
 
-## 5. Function-level call graph [CODE]
+## 5. Function-level call graph
 
 | Caller (file) | Calls | Callee (file) |
 |---|---|---|
@@ -389,23 +372,11 @@ Ordered list of links: `query-param/step1.html`, `session-storage/step1.html`, `
 
 | Change | Effect |
 |---|---|
-| Delete `.env` | Start-up fails: `RuntimeError: DATABASE_URL is not set...` **[CODE]** |
-| Remove an exception handler in `main.py` | That error becomes **500** **[INFERRED]**. The page guards check for 401/404/409, so they would show the error text instead of redirecting **[CODE]** |
-| Move `app.mount("/", …)` above `include_router` | The catch-all mount would answer `/api/...` paths first, so the API stops working **[INFERRED]** |
-| Remove `<script src="../shared/api.js">` from a page | Console: `ReferenceError: apiRequest is not defined` **[INFERRED]** |
-| Remove `debug.js` | Pages still work, just without the panel (404 for the script) **[INFERRED]** |
-| Remove `event.preventDefault()` in a submit handler | The browser does a native GET form submission (`step1.html?name=…&email=…`) and the page reloads **[INFERRED]** |
-| Change `COOKIE_NAME` | Existing cookies stop matching: users get 401 until they start again **[INFERRED]** |
-| Set `echo=False` in `database.py` | Same behaviour, no SQL printed in the log **[CODE]** |
-
----
-
-## 7. Leftover and non-application files
-
-| Path | What it is | Status |
-|---|---|---|
-| `backend/routers/signed_flow.py` | Router for an abandoned signed-cookie variant (`/api/signed/...`, uses `request.session`) | **Not imported by `main.py`** **[CODE]**, so its routes don't exist. Safe to delete |
-| `frontend/signed-cookie/step1–3.html` | Pages for that variant | **Not linked from `index.html`** **[CODE]**. If opened, their API calls fail (no `/api/signed` routes). Safe to delete |
-| `itsdangerous` in `requirements.txt` | Library for that variant | Unused. Can be uninstalled |
-| `SESSION_SECRET` in `.env` (probable) | Secret for that variant | **[INFERRED]** from the file size. Unused |
-| `Claude outputs/` | Diagram page generated during development | Not part of the app. Not git-ignored |
+| Delete `.env` | Start-up fails: `RuntimeError: DATABASE_URL is not set...` |
+| Remove an exception handler in `main.py` | That error becomes **500**. The page guards check for 401/404/409, so they would show the error text instead of redirecting |
+| Move `app.mount("/", …)` above `include_router` | The catch-all mount would answer `/api/...` paths first, so the API stops working |
+| Remove `<script src="../shared/api.js">` from a page | Console: `ReferenceError: apiRequest is not defined` |
+| Remove `debug.js` | Pages still work, just without the panel (404 for the script) |
+| Remove `event.preventDefault()` in a submit handler | The browser does a native GET form submission (`step1.html?name=…&email=…`) and the page reloads |
+| Change `COOKIE_NAME` | Existing cookies stop matching: users get 401 until they start again |
+| Set `echo=False` in `database.py` | Same behaviour, no SQL printed in the log |

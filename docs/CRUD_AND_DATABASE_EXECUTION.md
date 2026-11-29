@@ -2,8 +2,6 @@
 
 Every database operation in the project: what triggers it, which code runs, which ORM call is made, and when the transaction is committed.
 
-> Labels: **[CODE]** read in source · **[RUNTIME]** observed while running · **[INFERRED]** documented library behaviour, not observed here · **[UNKNOWN]** not determinable from the files.
->
 > **About SQL in this document:** the project never writes SQL by hand (except `backend/sql/procedures.sql`). SQLAlchemy generates it. The exact SQL text was **not** captured for this documentation, so it is **not quoted** here. You can see the real statements yourself: `backend/database.py` uses `create_engine(DATABASE_URL, echo=True)`, so **every statement is printed in the Uvicorn terminal**. Section 8 shows how to read that log.
 
 ## Contents
@@ -20,15 +18,15 @@ Every database operation in the project: what triggers it, which code runs, whic
 
 ## 1. The database at a glance
 
-| Item | Value | Source |
-|---|---|---|
-| Server | PostgreSQL on `localhost:5432` | `.env.example` [CODE] |
-| Database | `aiden` (existing database, shared with an earlier project) | `.env.example` [CODE], [HISTORY] |
-| User | `aiden_user` | `.env.example` [CODE] |
-| Schema | `public`, PostgreSQL's default (the models don't name a schema) | [INFERRED] |
-| Tables created by this app | `nav_records`, `nav_sessions` | `models.py` [CODE] |
-| How tables are created | `Base.metadata.create_all(bind=engine)` at start-up, in `main.py`. Creates **missing** tables only; never alters or drops | [CODE] + [INFERRED] |
-| Optional database object | procedure `nav_delete_expired_sessions()` (if you loaded `procedures.sql`) | [CODE] / [UNKNOWN] whether loaded |
+| Item | Value |
+|---|---|
+| Server | PostgreSQL on `localhost:5432` |
+| Database | `aiden` (shared database; this application only uses tables prefixed `nav_`) |
+| User | `aiden_user` |
+| Schema | `public`, PostgreSQL's default (the models don't name a schema) |
+| Tables created by this app | `nav_records`, `nav_sessions` |
+| How tables are created | `Base.metadata.create_all(bind=engine)` at start-up, in `main.py`. Creates **missing** tables only; never alters or drops |
+| Optional database object | procedure `nav_delete_expired_sessions()` (if you loaded `procedures.sql`) |
 
 ### Entity-relationship diagram
 
@@ -50,7 +48,7 @@ erDiagram
     }
 ```
 
-**Reading the diagram:** one record can have **zero or more** sessions (`||--o{`). Methods 1–3 never create sessions. Each Method 4 Step 1 creates exactly one record and one session. Deleting a record would delete its sessions too (`ON DELETE CASCADE`), but the app itself never deletes records. [CODE]
+**Reading the diagram:** one record can have **zero or more** sessions (`||--o{`). Methods 1–3 never create sessions. Each Method 4 Step 1 creates exactly one record and one session. Deleting a record would delete its sessions too (`ON DELETE CASCADE`), but the app itself never deletes records.
 
 ---
 
@@ -60,7 +58,7 @@ erDiagram
 
 **A database session** (SQLAlchemy `Session`, the variable `db`) is the Python object that holds your current transaction and tracks the objects you load or change.
 
-### 2.1 Lifecycle in this project [CODE]
+### 2.1 Lifecycle in this project
 
 ```python
 def get_db():
@@ -73,13 +71,13 @@ def get_db():
 
 | Moment | What happens |
 |---|---|
-| Request arrives | FastAPI calls `get_db()` → `SessionLocal()` (no connection yet) [INFERRED] |
-| First query (`db.get`, or flush on `commit`) | SQLAlchemy takes a connection from the pool and **begins a transaction automatically** [INFERRED: SQLAlchemy "autobegin"] |
+| Request arrives | FastAPI calls `get_db()` → `SessionLocal()` (no connection yet) |
+| First query (`db.get`, or flush on `commit`) | SQLAlchemy takes a connection from the pool and **begins a transaction automatically** |
 | `db.commit()` | sends pending INSERT/UPDATE/DELETE statements and commits. Changes are now permanent and visible to others |
-| After `commit()` | SQLAlchemy marks loaded objects as stale ("expired"), so reading an attribute later triggers a fresh SELECT [INFERRED: default `expire_on_commit=True`]. This explains extra SELECTs you may see in the log |
-| Response sent | `get_db`'s `finally` → `db.close()`. Anything **not** committed is rolled back [INFERRED] |
+| After `commit()` | SQLAlchemy marks loaded objects as stale ("expired"), so reading an attribute later triggers a fresh SELECT. This explains extra SELECTs you may see in the log |
+| Response sent | `get_db`'s `finally` → `db.close()`. Anything **not** committed is rolled back |
 
-### 2.2 Where commits happen (the only four places) [CODE]
+### 2.2 Where commits happen (the only four places)
 
 | Function (`services.py`) | Commits | Effect |
 |---|---|---|
@@ -90,7 +88,7 @@ def get_db():
 
 `get_record`, `get_review` and `get_valid_session` only **read**. They never commit.
 
-**Two transactions in one request:** `session_flow.start_flow` calls `create_record` (commit #1) and then `create_session` (commit #2). If the second failed, the record would exist without a session. That's acceptable for this POC; production code would use a single transaction. [CODE]
+**Two transactions in one request:** `session_flow.start_flow` calls `create_record` (commit #1) and then `create_session` (commit #2). If the second failed, the record would exist without a session. That's acceptable for this POC; production code would use a single transaction.
 
 ---
 
@@ -112,18 +110,18 @@ form#details-form → "submit" event → unnamed async handler (step1.html)
 
 ### 3.2 Step by step
 
-| # | Question | Answer | Label |
-|---|---|---|---|
-| 1 | How is form data collected? | in the submit handler: `form.elements.name.value`, `form.elements.email.value`. The browser first enforces `required`, `maxlength="100"` and `type="email"` | [CODE] |
-| 2 | How is the request constructed? | `apiRequest(path, "POST", { name, email })` → `fetch(path, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name, email}) })` | [CODE] |
-| 3 | How does it reach FastAPI? | relative path → same origin `127.0.0.1:8000` → Uvicorn → `app` → route match `POST /api/records` (or `/api/session/record`) | [CODE] + [INFERRED] |
-| 4 | How is input validated? | the parameter `data: RecordCreate` makes FastAPI parse the JSON with Pydantic: trims whitespace, name 1–100 characters, valid email. Failure → **422** with a list of errors; **the router function never runs** | [CODE] + [INFERRED] |
-| 5 | How is the row created? | `services.create_record`: `record = NavRecord(name=data.name, email=data.email)` → `db.add(record)` → `db.commit()` | [CODE] |
-| 6 | How is the id generated? | by **PostgreSQL**, for the integer primary key `id` (`mapped_column(primary_key=True)`). Whether the column is SERIAL or IDENTITY is [UNKNOWN] (`\d nav_records` shows it). `created_at` is filled by PostgreSQL's `DEFAULT now()` (`server_default=func.now()`) | [CODE] / [UNKNOWN] |
-| 7 | Where is the transaction committed? | `db.commit()` inside `services.create_record` | [CODE] |
-| 8 | How is the response returned? | `db.refresh(record)` reloads the row (id, created_at) → the service returns the `NavRecord` → the router returns it → FastAPI converts it with `response_model=RecordOut` (`from_attributes=True`) → **201** JSON `{"id": …, "name": …, "email": …, "preference": null, "created_at": "…"}` | [CODE] |
-| 9 | How does the frontend obtain the id? | `apiRequest` parses the JSON and returns it as `record`. Methods 1–3 use `record.id`; **Method 4 ignores it** | [CODE] |
-| 10 | Method 4 extra | `services.create_session(db, record.id)` → `NavSession(token=secrets.token_urlsafe(32), record_id=…, expires_at=now+30min)` → `db.add` → `db.commit()`. Then `response.set_cookie("nav_session", token, max_age=1800, httponly=True, samesite="lax", secure=False)` | [CODE] |
+| # | Question | Answer |
+|---|---|---|
+| 1 | How is form data collected? | in the submit handler: `form.elements.name.value`, `form.elements.email.value`. The browser first enforces `required`, `maxlength="100"` and `type="email"` |
+| 2 | How is the request constructed? | `apiRequest(path, "POST", { name, email })` → `fetch(path, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name, email}) })` |
+| 3 | How does it reach FastAPI? | relative path → same origin `127.0.0.1:8000` → Uvicorn → `app` → route match `POST /api/records` (or `/api/session/record`) |
+| 4 | How is input validated? | the parameter `data: RecordCreate` makes FastAPI parse the JSON with Pydantic: trims whitespace, name 1–100 characters, valid email. Failure → **422** with a list of errors; **the router function never runs** |
+| 5 | How is the row created? | `services.create_record`: `record = NavRecord(name=data.name, email=data.email)` → `db.add(record)` → `db.commit()` |
+| 6 | How is the id generated? | by **PostgreSQL**, for the integer primary key `id` (`mapped_column(primary_key=True)`). Whether the column uses SERIAL or IDENTITY can be checked with `\d nav_records`. `created_at` is filled by PostgreSQL's `DEFAULT now()` (`server_default=func.now()`) |
+| 7 | Where is the transaction committed? | `db.commit()` inside `services.create_record` |
+| 8 | How is the response returned? | `db.refresh(record)` reloads the row (id, created_at) → the service returns the `NavRecord` → the router returns it → FastAPI converts it with `response_model=RecordOut` (`from_attributes=True`) → **201** JSON `{"id": …, "name": …, "email": …, "preference": null, "created_at": "…"}` |
+| 9 | How does the frontend obtain the id? | `apiRequest` parses the JSON and returns it as `record`. Methods 1–3 use `record.id`; **Method 4 ignores it** |
+| 10 | Method 4 extra | `services.create_session(db, record.id)` → `NavSession(token=secrets.token_urlsafe(32), record_id=…, expires_at=now+30min)` → `db.add` → `db.commit()`. Then `response.set_cookie("nav_session", token, max_age=1800, httponly=True, samesite="lax", secure=False)` |
 
 ### 3.3 Registration creation sequence
 
@@ -165,7 +163,7 @@ sequenceDiagram
 
 ## 4. READ: loading the record in Steps 2 and 3
 
-### 4.1 Two read endpoints per method [CODE]
+### 4.1 Two read endpoints per method
 
 | Purpose | Methods 1–3 | Method 4 | Service | Extra rule |
 |---|---|---|---|---|
@@ -178,13 +176,13 @@ sequenceDiagram
 |---|---|---|
 | How does the page identify the record? | it reads the id (URL / sessionStorage / localStorage) and checks it with `/^\d+$/` | it doesn't. The browser sends the cookie |
 | How is the request built? | `apiRequest(\`/api/records/${id}\`)` (GET, no body, no JSON header) | `apiRequest("/api/session/record")` |
-| How does the route receive it? | `record_id: int` path parameter (422 if not a number) [INFERRED] | `current_session` dependency: `Cookie(alias="nav_session")` → `services.get_valid_session` (401 if invalid) |
+| How does the route receive it? | `record_id: int` path parameter (422 if not a number) | `current_session` dependency: `Cookie(alias="nav_session")` → `services.get_valid_session` (401 if invalid) |
 | Which service reads it? | `get_record` (Step 2) / `get_review` → `get_record` (Step 3) | same, with `user_session.record_id` |
 | Which database operation runs? | `db.get(NavRecord, record_id)`: a lookup by primary key | `db.get(NavSession, token)` first, then `db.get(NavRecord, record_id)` |
 | How does it become JSON? | `response_model=RecordOut` reads the object's attributes → JSON, 200 | same |
 | How is it displayed? | Step 2: `#greeting.textContent = "Hi <name>, …"`, and a saved preference ticks the radio. Step 3: fills `#name`, `#email`, `#preference`, `#created` (`toLocaleString()`), un-hides `#summary` | same |
 
-**Note:** reads never commit. The read happens inside the automatically started transaction, which is closed by `db.close()`. [INFERRED]
+**Note:** reads never commit. The read happens inside the automatically started transaction, which is closed by `db.close()`.
 
 ### 4.3 Review retrieval sequence
 
@@ -227,18 +225,18 @@ sequenceDiagram
 
 ## 5. UPDATE: saving the newsletter preference
 
-| Question | Answer | Label |
-|---|---|---|
-| What triggers it? | submitting `form#preference-form` on `step2.html` (radio `name="preference"`, `required`) | [CODE] |
-| Which frontend function runs? | the unnamed async `submit` handler, after `event.preventDefault()` | [CODE] |
-| Which endpoint? | Methods 1–3: `PATCH /api/records/{record_id}/preference`. Method 4: `PATCH /api/session/record/preference` | [CODE] |
-| How is the id identified? | Methods 1–3: the `id` variable read when the page loaded. Method 4: `user_session.record_id` from the cookie's session row | [CODE] |
-| How is the preference validated? | the browser: a radio must be chosen. The server: `data: PreferenceUpdate` → `Literal["daily","weekly","monthly"]` → anything else is **422** | [CODE] + [INFERRED] |
-| Which service? | `services.set_preference(db, record_id, preference)` | [CODE] |
-| Which database operations? | `get_record` → `db.get(NavRecord, record_id)`. Then `record.preference = preference` marks the object as changed. Then `db.commit()` sends the UPDATE. Then `db.refresh(record)` reloads it | [CODE] |
-| When is it committed? | at `db.commit()` in `set_preference` | [CODE] |
-| How is the updated record returned? | the refreshed `NavRecord` → `RecordOut` → 200 JSON. The page doesn't use the body; it navigates to Step 3 | [CODE] |
-| Can it be changed again? | yes. Going back to Step 2 and choosing another option repeats the UPDATE (allowed by design) | [CODE] |
+| Question | Answer |
+|---|---|
+| What triggers it? | submitting `form#preference-form` on `step2.html` (radio `name="preference"`, `required`) |
+| Which frontend function runs? | the unnamed async `submit` handler, after `event.preventDefault()` |
+| Which endpoint? | Methods 1–3: `PATCH /api/records/{record_id}/preference`. Method 4: `PATCH /api/session/record/preference` |
+| How is the id identified? | Methods 1–3: the `id` variable read when the page loaded. Method 4: `user_session.record_id` from the cookie's session row |
+| How is the preference validated? | the browser: a radio must be chosen. The server: `data: PreferenceUpdate` → `Literal["daily","weekly","monthly"]` → anything else is **422** |
+| Which service? | `services.set_preference(db, record_id, preference)` |
+| Which database operations? | `get_record` → `db.get(NavRecord, record_id)`. Then `record.preference = preference` marks the object as changed. Then `db.commit()` sends the UPDATE. Then `db.refresh(record)` reloads it |
+| When is it committed? | at `db.commit()` in `set_preference` |
+| How is the updated record returned? | the refreshed `NavRecord` → `RecordOut` → 200 JSON. The page doesn't use the body; it navigates to Step 3 |
+| Can it be changed again? | yes. Going back to Step 2 and choosing another option repeats the UPDATE (allowed by design) |
 
 ### Preference update sequence
 
@@ -275,17 +273,17 @@ sequenceDiagram
 
 ## 6. DELETE: what is actually deleted
 
-| Entity | Deleted by the app? | How | Label |
-|---|---|---|---|
-| **`nav_records` row (the registration)** | **No.** There is **no endpoint or service that deletes records** | — | [CODE] |
-| **`nav_sessions` row** | **Yes, on logout** | `POST /api/session/logout` → `session_flow.logout` → `services.delete_session` → `db.get(NavSession, token)` → `db.delete(user_session)` → `db.commit()` | [CODE] |
-| `nav_sessions` rows that expired | only if **you** run the procedure | `CALL nav_delete_expired_sessions();` → `DELETE FROM nav_sessions WHERE expires_at < now();` (written in `procedures.sql`) | [CODE] |
-| `nav_sessions` rows of a deleted record | automatically, by PostgreSQL, if a record is deleted by hand | `ON DELETE CASCADE` on `record_id` | [CODE] + [INFERRED] |
-| Browser data | the cookie is removed on logout (`response.delete_cookie`). `sessionStorage`/`localStorage` values are **never** removed by code (no `removeItem`) | — | [CODE] |
+| Entity | Deleted by the app? | How |
+|---|---|---|
+| **`nav_records` row (the registration)** | **No.** There is **no endpoint or service that deletes records** | — |
+| **`nav_sessions` row** | **Yes, on logout** | `POST /api/session/logout` → `session_flow.logout` → `services.delete_session` → `db.get(NavSession, token)` → `db.delete(user_session)` → `db.commit()` |
+| `nav_sessions` rows that expired | only if **you** run the procedure | `CALL nav_delete_expired_sessions();` → `DELETE FROM nav_sessions WHERE expires_at < now();` (written in `procedures.sql`) |
+| `nav_sessions` rows of a deleted record | automatically, by PostgreSQL, if a record is deleted by hand | `ON DELETE CASCADE` on `record_id` |
+| Browser data | the cookie is removed on logout (`response.delete_cookie`). `sessionStorage`/`localStorage` values are **never** removed by code (no `removeItem`) | — |
 
-**Logout does not delete the registration.** After logout the record and its preference remain in `nav_records`. Only the link between your browser and that record (the session row + cookie) is destroyed. [CODE]
+**Logout does not delete the registration.** After logout the record and its preference remain in `nav_records`. Only the link between your browser and that record (the session row + cookie) is destroyed.
 
-**Expired-but-not-deleted sessions:** `get_valid_session` refuses expired rows but doesn't delete them. They stay in the table until logout (only for the current browser) or the procedure. [CODE]
+**Expired-but-not-deleted sessions:** `get_valid_session` refuses expired rows but doesn't delete them. They stay in the table until logout (only for the current browser) or the procedure.
 
 ### Logout / session deletion sequence
 
@@ -318,7 +316,7 @@ sequenceDiagram
 
 ---
 
-## 7. All operations in one table [CODE]
+## 7. All operations in one table
 
 | Operation | Trigger (page) | Endpoint | Router function | Service | ORM operations | Commit | Tables |
 |---|---|---|---|---|---|---|---|
@@ -336,7 +334,7 @@ sequenceDiagram
 ## 8. Seeing the real SQL and the data
 
 ### 8.1 SQL logging (already on)
-`backend/database.py`: `engine = create_engine(DATABASE_URL, echo=True)` [CODE]. Run the flow and watch the **Uvicorn terminal**: SQLAlchemy prints lines tagged `sqlalchemy.engine.Engine` containing each statement, its parameters, and `BEGIN (implicit)` / `COMMIT` / `ROLLBACK`. Matching what you see against sections 3–6 is the best way to learn the ORM.
+`backend/database.py`: `engine = create_engine(DATABASE_URL, echo=True)`. Run the flow and watch the **Uvicorn terminal**: SQLAlchemy prints lines tagged `sqlalchemy.engine.Engine` containing each statement, its parameters, and `BEGIN (implicit)` / `COMMIT` / `ROLLBACK`. Matching what you see against sections 3–6 is the best way to learn the ORM.
 
 To turn it off later: `echo=False`.
 
@@ -355,7 +353,7 @@ SELECT count(*) AS total, count(*) FILTER (WHERE expires_at < now()) AS expired 
 \df nav_*                                   -- is the cleanup procedure loaded?
 ```
 
-**What to expect after each action [INFERRED]:**
+**What to expect after each action:**
 
 | Action | `nav_records` | `nav_sessions` |
 |---|---|---|
@@ -365,4 +363,4 @@ SELECT count(*) AS total, count(*) FILTER (WHERE expires_at < now()) AS expired 
 | Logout | unchanged | that token's row gone |
 | `CALL nav_delete_expired_sessions();` | unchanged | expired rows gone |
 
-The data currently in your database is **[UNKNOWN]**. These docs were written from the code, without querying the database.
+This document is derived from the code, so the actual rows in your database will differ.

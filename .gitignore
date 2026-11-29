@@ -10,8 +10,5 @@ __pycache__/
 # Database dumps
 *.dump
 
-# Files saved by the Claude app during development (not part of the project)
-Claude outputs/
-
 # Cookie jar created by the curl tests (contains a session token)
 cookies.txt

@@ -2,11 +2,10 @@
 
 Part 1 is a **runbook** (how to get the app running from zero). Part 2 is a **reference** of every useful command, grouped by topic: what it does, when to use it, and what success looks like.
 
-> Labels: **[CODE]** read in source · **[INFERRED]** documented tool behaviour, not observed here · **[UNKNOWN]** not determinable from the files · **[HISTORY]** from the development conversation.
 
 ## Command Prompt or PowerShell?
 
-At the start of development you said **PowerShell scripts are blocked on your company laptop** and you use **Command Prompt** in VS Code. [HISTORY] So every command below is given **for Command Prompt first**. Where PowerShell needs something different, the PowerShell version is shown too, written so that it **doesn't run any `.ps1` script** (no execution-policy change is needed).
+Every command below is given **for Command Prompt first** (the shell used for this project in VS Code). Where PowerShell needs something different, the PowerShell version is shown too, written so that it **doesn't run any `.ps1` script**, which matters where script execution is restricted (no execution-policy change is needed).
 
 | Command Prompt | PowerShell equivalent | Why it differs |
 |---|---|---|
@@ -22,8 +21,8 @@ At the start of development you said **PowerShell scripts are blocked on your co
 # Part 1: Runbook
 
 ### 1. Required software
-- **Python 3.13** (the venv was created with 3.13.15 [CODE: `venv/pyvenv.cfg`])
-- **PostgreSQL** server + `psql` client (version [UNKNOWN])
+- **Python 3.13** (the venv was created with 3.13.15)
+- **PostgreSQL** server + `psql` client (the version isn't pinned by the project)
 - **Git**, **VS Code**, and a browser with DevTools (Chrome or Edge)
 
 ### 2. Check the tools
@@ -39,10 +38,10 @@ If `psql` is "not recognized", use the full path: `"C:\Program Files\PostgreSQL\
 ```
 sc query state= all | findstr /i postgres
 ```
-Lists Windows services whose name contains "postgres" (for example `postgresql-x64-<version>`), with their `STATE`. You want `RUNNING`. If it's stopped, start it from **Services** (`services.msc`) → right-click → Start, or with `net start <service-name>` in an administrator terminal. The exact service name on your PC is [UNKNOWN].
+Lists Windows services whose name contains "postgres" (for example `postgresql-x64-<version>`), with their `STATE`. You want `RUNNING`. If it's stopped, start it from **Services** (`services.msc`) → right-click → Start, or with `net start <service-name>` in an administrator terminal. The service name depends on the installed PostgreSQL version.
 
 ### 4. The database
-This project **reuses the existing database `aiden` and user `aiden_user`**. No database needs to be created. [CODE: `.env.example`] [HISTORY]
+The application uses the database **`aiden`** and user **`aiden_user`** (see `.env.example`). If they already exist, nothing needs to be created.
 Check that you can log in:
 ```
 psql -h localhost -U aiden_user -d aiden
@@ -61,7 +60,7 @@ CREATE DATABASE aiden OWNER aiden_user;
 cd C:\dev\navigation-poc
 copy .env.example .env
 ```
-Then open `.env` in VS Code and replace `CHANGE_ME` with the real password. If the password contains special characters, **percent-encode them in the URL**: `@` → `%40`, `:` → `%3A`, `/` → `%2F`, `#` → `%23`, `%` → `%25`. [HISTORY]
+Then open `.env` in VS Code and replace `CHANGE_ME` with the real password. If the password contains special characters, **percent-encode them in the URL**: `@` → `%40`, `:` → `%3A`, `/` → `%2F`, `#` → `%23`, `%` → `%25`.
 *(If `.env` already exists, skip this step.)*
 
 ### 6. Virtual environment and packages
@@ -79,7 +78,7 @@ pip install -r requirements.txt
 PowerShell (no activation): `.\venv\Scripts\python.exe -m pip install -r requirements.txt`
 
 ### 7. Database initialisation
-**There are no migrations.** When the app starts, `Base.metadata.create_all(bind=engine)` in `backend/main.py` creates `nav_records` and `nav_sessions` if they're missing. [CODE]
+**There are no migrations.** When the app starts, `Base.metadata.create_all(bind=engine)` in `backend/main.py` creates `nav_records` and `nav_sessions` if they're missing.
 *(Optional)* load the cleanup procedure:
 ```
 psql -h localhost -U aiden_user -d aiden -f backend/sql/procedures.sql
@@ -137,7 +136,7 @@ Press **Ctrl+C** in the Uvicorn terminal. Expected: `Shutting down`, `Finished s
 | `deactivate` | leave the venv |
 | VS Code: Ctrl+Shift+P → *Python: Select Interpreter* → `.\venv\Scripts\python.exe` | the editor uses the venv, and new terminals may activate it automatically |
 
-**A venv can't be moved or copied** (it contains absolute paths). Delete it and recreate it from `requirements.txt` instead. [HISTORY]
+**A venv can't be moved or copied** (it contains absolute paths). Delete it and recreate it from `requirements.txt` instead.
 
 ### 3. Packages
 | Command | What it does |
@@ -145,7 +144,6 @@ Press **Ctrl+C** in the Uvicorn terminal. Expected: `Shutting down`, `Finished s
 | `pip install -r requirements.txt` | install the exact versions |
 | `pip list` | show installed packages |
 | `pip freeze > requirements.txt` | overwrite the list with what's installed now (after you add a package) |
-| `pip uninstall itsdangerous` | remove the unused leftover package, then re-run `pip freeze > requirements.txt` |
 
 ### 4. PostgreSQL service
 | Command | What it does |
@@ -173,7 +171,7 @@ Connect: `psql -h localhost -U aiden_user -d aiden`
 | `\q` | quit |
 
 `\…` commands are psql's own (no semicolon). SQL statements end with `;`.
-**Be careful:** `aiden` also holds your earlier project's tables. Only touch tables starting with `nav_`.
+**Be careful:** the `aiden` database may also hold other applications' tables. Only touch tables starting with `nav_`.
 
 ### 7. Application start-up (Uvicorn)
 | Command | When |
@@ -216,7 +214,7 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/api/records/1
 ```
 curl -i -X DELETE http://127.0.0.1:8000/api/records/1
 ```
-Expected: `405 Method Not Allowed`. [INFERRED] Because the `StaticFiles` mount at `/` catches requests that no API route fully matches, this 405 may come from the static-file server (which only accepts GET/HEAD) rather than from the router. Treat the exact headers as something to observe, not something guaranteed.
+Expected: `405 Method Not Allowed`. Because the `StaticFiles` mount at `/` catches requests that no API route fully matches, this 405 may come from the static-file server (which only accepts GET/HEAD) rather than from the router. Treat the exact headers as something to observe, not something guaranteed.
 
 ### 9. Browser testing
 | Action | How |
@@ -230,7 +228,7 @@ Expected: `405 Method Not Allowed`. [INFERRED] Because the `StaticFiles` mount a
 | Run JS by hand | Console tab, e.g. `await apiRequest("/api/records/1")` on any step page |
 
 ### 10. Pytest (no tests exist yet)
-**There are no automated tests in this project, and `pytest` / `httpx` are not installed.** [CODE] To start adding tests:
+**There are no automated tests in this project, and `pytest` / `httpx` are not installed.** To start adding tests:
 ```
 pip install pytest httpx
 pip freeze > requirements.txt
@@ -252,7 +250,7 @@ def test_non_numeric_id_is_rejected():
 Run with `python -m pytest`. **Warning:** importing `backend.main` connects to the **real** `aiden` database (`create_all`). These two tests write nothing, but tests that create records would add rows to your real database. A separate test database is the proper solution.
 
 ### 11. Debugging
-- SQL in the log: already on (`echo=True` in `backend/database.py`). [CODE]
+- SQL in the log: already on (`echo=True` in `backend/database.py`).
 - VS Code debugger (breakpoints in routers and services): the `launch.json` is in [TESTING_AND_TROUBLESHOOTING.md §2](TESTING_AND_TROUBLESHOOTING.md#2-vs-code-debugger).
 
 ### 12. Git
@@ -262,17 +260,11 @@ Run with `python -m pytest`. **Warning:** importing `backend.main` connects to t
 | `git add .` | stage everything not ignored |
 | `git commit -m "message"` | save a snapshot |
 | `git log --oneline` | history, one line per commit |
-| `git branch` | current branch (this repo uses **`master`** [CODE: `.git/HEAD`]) |
+| `git branch` | current branch (this repo uses **`main`**) |
+| `git push` | upload new commits to the GitHub repository (`origin`) |
 | `git check-ignore -v <path>` | which `.gitignore` rule ignores a path (no output = not ignored) |
 
-**Current state [CODE: `.git/logs/HEAD`]:** only two commits exist ("First commit", "Backend"). Suggested next steps:
-1. Delete the leftovers (`backend\routers\signed_flow.py`, `frontend\signed-cookie\`), and either delete `Claude outputs\` or add the line `Claude outputs/` to `.gitignore`.
-2. Then:
-```
-git add .
-git status
-git commit -m "Frontend, four navigation methods, cookie sessions, docs"
-```
+**Typical workflow:** `git status` → `git add .` → `git status` (check that `.env` isn't listed) → `git commit -m "message"` → `git push`.
 
 ### 13. Troubleshooting commands
 | Problem | Command |

@@ -2,11 +2,7 @@
 
 How to watch the app while it runs (browser DevTools, VS Code debugger, psql, SQL log), a complete **manual** test plan with expected results, and fixes for common errors.
 
-> Labels: **[CODE]** read in source · **[RUNTIME]** observed while running (reported during development) · **[INFERRED]** expected from code + documented library/browser behaviour, not observed here · **[UNKNOWN]** not determinable from the files · **[HISTORY]** from the development conversation.
->
-> **Automated tests:** none exist. [CODE] **Every test below is manual.** COMMANDS_REFERENCE.md §10 shows how you could start adding pytest tests.
->
-> **Safety:** the database `aiden` also contains your earlier project's tables. Only touch tables starting with `nav_`, and only rows you created for testing. No test here deletes registration records.
+> **Safety:** the `aiden` database may also contain other applications' tables. Only touch tables starting with `nav_`, and only rows you created for testing. No test here deletes registration records.
 
 ## Contents
 1. [Browser DevTools](#1-browser-devtools)
@@ -40,7 +36,7 @@ Open with **F12**. Before testing: **Network → tick "Disable cache"** (keeps t
 | Try code by hand | Console on a step page: `await apiRequest("/api/records/1")` |
 | JS breakpoints | **Sources** → open `step2.html` → click a line number in the script |
 
-The **debug panel** at the bottom of every page shows: Arrived by (`navigate` / `reload` / `back_forward`), URL, Query string, sessionStorage, localStorage, Cookies visible to JS, and History entries in this tab. [CODE]
+The **debug panel** at the bottom of every page shows: Arrived by (`navigate` / `reload` / `back_forward`), URL, Query string, sessionStorage, localStorage, Cookies visible to JS, and History entries in this tab.
 
 ---
 
@@ -69,7 +65,7 @@ Create `.vscode/launch.json` in the project (VS Code: *Run and Debug* → *creat
 ```
 
 - `"module": "uvicorn"` works like `python -m uvicorn …`, using the interpreter selected in VS Code (choose the venv).
-- `--reload` is **left out on purpose**. With reload on, Uvicorn runs your code in a child process, and breakpoints may not be hit. Restart the debug session after code changes instead. [INFERRED]
+- `--reload` is **left out on purpose**. With reload on, Uvicorn runs your code in a child process, and breakpoints may not be hit. Restart the debug session after code changes instead.
 - `"type": "debugpy"` needs the **Python Debugger** extension (installed with the Python extension). Older setups used `"type": "python"`.
 - **Stop any Uvicorn running in a terminal first**, or port 8000 will be busy.
 
@@ -100,7 +96,7 @@ Create `.vscode/launch.json` in the project (VS Code: *Run and Debug* → *creat
 ## 3. PostgreSQL inspection and SQL logging
 
 ### 3.1 SQL logging
-`backend/database.py` creates the engine with `echo=True` [CODE], so the Uvicorn terminal prints every statement SQLAlchemy sends, with its parameters and the transaction markers (`BEGIN (implicit)`, `COMMIT`, `ROLLBACK`). After each click, compare the log with CRUD_AND_DATABASE_EXECUTION.md. That's how you verify the real SQL.
+`backend/database.py` creates the engine with `echo=True`, so the Uvicorn terminal prints every statement SQLAlchemy sends, with its parameters and the transaction markers (`BEGIN (implicit)`, `COMMIT`, `ROLLBACK`). After each click, compare the log with CRUD_AND_DATABASE_EXECUTION.md. That's how you verify the real SQL.
 
 ### 3.2 psql queries for testing
 ```sql
@@ -149,7 +145,7 @@ FROM nav_sessions ORDER BY created_at DESC LIMIT 5;
 
 ## 5. Manual test plan (18 tests)
 
-All tests are **manual**. "Expected" comes from the code. Results from runs during development were not recorded, so tick them yourself. [INFERRED]
+All tests are **manual**. The expected results are derived from the code; record the actual result of each run.
 
 | # | Test | Steps | Expected result |
 |---|---|---|---|
@@ -195,18 +191,18 @@ Fill this in from your own results, and compare with the expected values in ARCH
 
 ## 7. Edge cases and security tests
 
-| Case | How | Expected | Label |
-|---|---|---|---|
-| Name of spaces only | `"   "` via `/docs` | 422 (trimmed to `""`, fails `min_length=1`) | [CODE] + [INFERRED] |
-| Name of 101 characters | via `/docs` | 422 (`max_length=100`) | [CODE] |
-| Extra field `"id": 999` in Step 1 body | via `/docs` | 201. The `999` is ignored; the database assigns the id | [INFERRED: Pydantic default] |
-| Double-click Next on Step 1 | click fast twice | possibly **two** records (the button isn't disabled during the request) | [INFERRED] |
-| HTML in a name, e.g. `<b>Rana</b>` | complete the flow | Step 3 shows the tags as plain text (`textContent`) | [CODE] |
-| `localhost` vs `127.0.0.1` | finish Method 3 on `127.0.0.1`, open `http://localhost:8000/local-storage/step3.html` | Step 1: different origin, different storage | [INFERRED] |
-| Page opened as a file (`file:///…`) | double-click an HTML file in Explorer | API calls fail ("Cannot reach the server"). Always use `http://127.0.0.1:8000/` | [INFERRED] |
-| Cookie tampering | change one character of `nav_session` in Application → Cookies → F5 | 401 → Step 1 | [CODE] |
-| HttpOnly | Console: `document.cookie` | `""`, although the cookie exists | [CODE] + [INFERRED] |
-| IDOR | `http://127.0.0.1:8000/api/records/1` in any browser | returns record 1 (open by design; authentication is next POC) | [CODE] |
+| Case | How | Expected |
+|---|---|---|
+| Name of spaces only | `"   "` via `/docs` | 422 (trimmed to `""`, fails `min_length=1`) |
+| Name of 101 characters | via `/docs` | 422 (`max_length=100`) |
+| Extra field `"id": 999` in Step 1 body | via `/docs` | 201. The `999` is ignored; the database assigns the id |
+| Double-click Next on Step 1 | click fast twice | possibly **two** records (the button isn't disabled during the request) |
+| HTML in a name, e.g. `<b>Rana</b>` | complete the flow | Step 3 shows the tags as plain text (`textContent`) |
+| `localhost` vs `127.0.0.1` | finish Method 3 on `127.0.0.1`, open `http://localhost:8000/local-storage/step3.html` | Step 1: different origin, different storage |
+| Page opened as a file (`file:///…`) | double-click an HTML file in Explorer | API calls fail ("Cannot reach the server"). Always use `http://127.0.0.1:8000/` |
+| Cookie tampering | change one character of `nav_session` in Application → Cookies → F5 | 401 → Step 1 |
+| HttpOnly | Console: `document.cookie` | `""`, although the cookie exists |
+| IDOR | `http://127.0.0.1:8000/api/records/1` in any browser | returns record 1 (open by design; authentication is out of scope for this POC) |
 
 ---
 
@@ -214,7 +210,7 @@ Fill this in from your own results, and compare with the expected values in ARCH
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `'uvicorn' is not recognized as an internal or external command` [RUNTIME] | venv not activated in this terminal | `cd C:\dev\navigation-poc` → `venv\Scripts\activate` → `where uvicorn`. PowerShell: `.\venv\Scripts\python.exe -m uvicorn …` |
+| `'uvicorn' is not recognized as an internal or external command` | venv not activated in this terminal | `cd C:\dev\navigation-poc` → `venv\Scripts\activate` → `where uvicorn`. PowerShell: `.\venv\Scripts\python.exe -m uvicorn …` |
 | `ModuleNotFoundError: No module named 'fastapi'` (or another package) | packages installed globally, or venv not active | activate the venv. `pip -V` must point into `navigation-poc\venv`. Then `pip install -r requirements.txt` |
 | `No module named 'backend'` / `Could not import module "backend.main"` | started from the wrong folder | `cd C:\dev\navigation-poc` first |
 | `RuntimeError: DATABASE_URL is not set. Did you create .env?` | `.env` missing, or no `DATABASE_URL` line | `copy .env.example .env` and fill in the password |
@@ -223,9 +219,9 @@ Fill this in from your own results, and compare with the expected values in ARCH
 | Error mentioning **database "aiden" does not exist** | database missing on this machine | create it (COMMANDS_REFERENCE.md, Runbook §4) or point `DATABASE_URL` at an existing one |
 | `No module named 'psycopg2'` | the URL starts with `postgresql://` instead of `postgresql+psycopg://` | fix `DATABASE_URL` |
 | Port already in use (`[Errno 10048]` / "address already in use") | another Uvicorn (or a debug session) is running | stop it (Ctrl+C), or `netstat -ano \| findstr :8000` → `taskkill /PID <pid> /F`, or use `--port 8001` |
-| **"Cannot reach the server. Is Uvicorn running?"** on a page [RUNTIME] | `fetch` got no response: Uvicorn is stopped, **or the page was opened from another address** (old `:5500` tab, `file:///`) so the relative `/api/...` went elsewhere | start Uvicorn. Open pages from `http://127.0.0.1:8000/`. In Network, check the failed request's host and port |
+| **"Cannot reach the server. Is Uvicorn running?"** on a page | `fetch` got no response: Uvicorn is stopped, **or the page was opened from another address** (another port, `localhost` instead of `127.0.0.1`, or `file:///`) so the relative `/api/...` went elsewhere | start Uvicorn. Open pages from `http://127.0.0.1:8000/`. In Network, check the failed request's host and port |
 | API returns **500** / page shows "Request failed (500)" | a bug: an exception with no handler | read the **traceback** at the bottom of the Uvicorn log |
-| **CORS error** in the Console | the page isn't served from `127.0.0.1:8000` (another port or `localhost`), so the request is cross-origin and the API has no CORS settings [CODE] | open the page from `http://127.0.0.1:8000/`. (If a CORS error appears together with a 500, read the traceback first) |
+| **CORS error** in the Console | the page isn't served from `127.0.0.1:8000` (another port or `localhost`), so the request is cross-origin and the API has no CORS settings | open the page from `http://127.0.0.1:8000/`. (If a CORS error appears together with a 500, read the traceback first) |
 | Method 4: **cookie not being sent** (always 401) | wrong host (`localhost` vs `127.0.0.1`), cookie expired (30 min), cookies blocked, or site data cleared | check Application → Cookies for `nav_session` and its expiry. Use `127.0.0.1`. Start again at Step 1 |
 | `{"detail":"No valid session. Please start again."}` (401) | no cookie, an unknown token, an expired session, or after logout | expected behaviour. Start again at Step 1 |
 | Always sent back to Step 1 (Methods 1–3) | the id is missing or invalid in the URL / storage, or the record doesn't exist (404) | check the debug panel (Query string / storage) and Network (404?) |
@@ -234,4 +230,4 @@ Fill this in from your own results, and compare with the expected values in ARCH
 | JavaScript error `apiRequest is not defined` | `shared/api.js` didn't load (wrong path, or page opened from a different root) | Network: is `api.js` 200? Open pages under `http://127.0.0.1:8000/` |
 | Old JavaScript still running after an edit | browser cache | DevTools → Network → **Disable cache** (with DevTools open), then **Ctrl+F5** |
 | `relation "nav_records" does not exist` | tables not created (e.g. a new database, or the models import removed) | restart Uvicorn: `create_all` runs at start-up. Check that `main.py` still imports `models` |
-| Changed a model column but nothing changed in the database | `create_all` never alters existing tables [INFERRED] | for this POC: drop **only** the `nav_` table in psql (losing its rows) and restart. Real projects use a migration tool (e.g. Alembic) |
+| Changed a model column but nothing changed in the database | `create_all` never alters existing tables | for this POC: drop **only** the `nav_` table in psql (losing its rows) and restart. Real projects use a migration tool (e.g. Alembic) |

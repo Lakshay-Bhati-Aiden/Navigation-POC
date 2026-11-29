@@ -1,25 +1,16 @@
 # Complete Project Walkthrough: Navigation POC
 
-The main learning document. It explains **what** was built, **why** each technology is used, **how it was built step by step**, and **what every line of code does**, always using the real files in this project.
+A technical walkthrough of the Navigation POC: what it does, the technologies it uses, how it is implemented, and a block-by-block explanation of every source file.
 
-> **Labels used in all documents**
->
-> | Label | Meaning |
-> |---|---|
-> | **[CODE]** | Verified by reading the source file. |
-> | **[RUNTIME]** | Observed while the app was running (reported during development, or visible as files the running app produced). |
-> | **[INFERRED]** | Follows from documented behaviour of a library or the browser, but not observed in this project. |
-> | **[UNKNOWN]** | Cannot be determined from the files. |
-> | **[HISTORY]** | Taken from the development conversation that built this project. |
 
 ## Contents
 
 0. [How to use these documents](#0-how-to-use-these-documents)
 1. [Project overview](#1-project-overview)
-2. [Where the project description and the code differ](#2-where-the-project-description-and-the-code-differ)
+2. [Scope and implementation notes](#2-scope-and-implementation-notes)
 3. [Prerequisites and technology overview](#3-prerequisites-and-technology-overview)
 4. [The four meanings of "session"](#4-the-four-meanings-of-session)
-5. [How the project was built, step by step](#5-how-the-project-was-built-step-by-step)
+5. [Implementation steps](#5-implementation-steps)
 6. [Code walkthrough: backend](#6-code-walkthrough-backend)
 7. [Code walkthrough: frontend](#7-code-walkthrough-frontend)
 8. [How everything works together](#8-how-everything-works-together)
@@ -30,18 +21,18 @@ The main learning document. It explains **what** was built, **why** each technol
 
 | File | Read it when you want to… |
 |---|---|
-| **COMPLETE_PROJECT_WALKTHROUGH.md** (this file) | learn the whole project from the beginning |
+| **COMPLETE_PROJECT_WALKTHROUGH.md** (this file) | get a complete technical overview of the project |
 | [FILE_BY_FILE_REFERENCE.md](FILE_BY_FILE_REFERENCE.md) | quickly look up a file, function, or dependency |
 | [ARCHITECTURE_AND_NAVIGATION_FLOWS.md](ARCHITECTURE_AND_NAVIGATION_FLOWS.md) | understand the layers and the four navigation methods in depth, with diagrams |
 | [CRUD_AND_DATABASE_EXECUTION.md](CRUD_AND_DATABASE_EXECUTION.md) | follow exactly what happens in PostgreSQL on create / read / update / delete |
 | [COOKIES_SESSIONS_AND_SECURITY.md](COOKIES_SESSIONS_AND_SECURITY.md) | understand storage, cookies, sessions, IDOR, CSRF, CORS, the Back button |
 | [COMMANDS_REFERENCE.md](COMMANDS_REFERENCE.md) | run the app, or find any command (runbook included) |
 | [TESTING_AND_TROUBLESHOOTING.md](TESTING_AND_TROUBLESHOOTING.md) | test, debug (DevTools, VS Code, psql), or fix an error |
-| [LEARNING_QUESTIONS_AND_ANSWERS.md](LEARNING_QUESTIONS_AND_ANSWERS.md) | review the questions asked while building it, and what to learn next |
+| [FAQ.md](FAQ.md) | find quick answers to common technical questions about the POC |
 
 **Viewing the diagrams:** the diagrams are written in **Mermaid**, a text format for diagrams. GitHub shows them as pictures automatically. In VS Code, install the extension **"Markdown Preview Mermaid Support"** and open the preview with **Ctrl+Shift+V**.
 
-**Suggested reading order:** sections 1–4 of this file → ARCHITECTURE_AND_NAVIGATION_FLOWS → run the app with COMMANDS_REFERENCE → sections 5–8 of this file → the rest.
+**Recommended order:** the project README → sections 1–4 of this file → ARCHITECTURE_AND_NAVIGATION_FLOWS → the remaining documents as needed.
 
 ---
 
@@ -60,14 +51,7 @@ This POC builds the **same three-step flow four times**. Only the *somewhere* ch
 | 3 | localStorage | `frontend/local-storage/` | the browser's per-site storage, shared by all tabs, permanent | the page's JavaScript |
 | 4 | Cookie + server session | `frontend/cookie-session/` | **PostgreSQL** (`nav_sessions` table). The browser only holds a random token in a cookie | the **server** |
 
-Everyday analogies:
-
-- **Method 1** is a parcel with the tracking number printed on the label: anyone holding it can read it.
-- **Method 2** is a cafeteria tray that belongs to one queue (tab) and is cleared when you leave.
-- **Method 3** is a whiteboard on the family fridge: every tab reads and overwrites the same note.
-- **Method 4** is a coat-check ticket: the ticket means nothing by itself, and the attendant's ledger (the database) holds the real information.
-
-### 1.2 The business flow (identical in all four methods) [CODE]
+### 1.2 The business flow (identical in all four methods)
 
 | Step | Page | What happens | API (Methods 1–3) | API (Method 4) |
 |---|---|---|---|---|
@@ -76,9 +60,9 @@ Everyday analogies:
 | 3 | `step3.html` | review: name, email, preference, created time | `GET /api/records/{id}/review` | `GET /api/session/record/review` |
 | — | `step3.html` | log out (Method 4 only) | — | `POST /api/session/logout` |
 
-### 1.3 What this POC deliberately does **not** contain [CODE]
+### 1.3 What this POC deliberately does **not** contain
 
-- **No login, authentication or ownership checks.** These are planned for the next POC [HISTORY]. Methods 1–3 let anyone read any record by id (see COOKIES_SESSIONS_AND_SECURITY.md, IDOR).
+- **No login, authentication or ownership checks.** These are out of scope. Methods 1–3 let anyone read any record by id (see COOKIES_SESSIONS_AND_SECURITY.md, IDOR).
 - **No automated tests** and no test packages.
 - **No "delete record" or "list records" feature.** The only deletion is of **session** rows (logout, and the optional SQL procedure).
 - **No migrations tool.** Tables are created by `Base.metadata.create_all()` when the app starts.
@@ -86,19 +70,19 @@ Everyday analogies:
 
 ---
 
-## 2. Where the project description and the code differ
+## 2. Scope and implementation notes
 
-| Description says | The code actually does | Label |
-|---|---|---|
-| "Models: database tables and persistence" | `models.py` only **describes** tables. Saving (`db.add`, `db.commit`) happens in `services.py` | [CODE] |
-| "Services: business logic, validation and step guards" | Services hold business logic and **step guards**. **Input validation** (name length, email format, allowed preference) happens in `schemas.py` through Pydantic, before the service runs | [CODE] |
-| "Backend validates that the user can access the step" | Methods 1–3: the server checks only that the record **exists** (Step 2) and that a preference is **set** (Step 3). It does **not** check *who* is asking. Method 4: the record comes from the user's own session | [CODE] |
-| "Backend returns the generated record ID" | True for all four. Method 4's Step 1 page **ignores** the returned id; the cookie carries the session instead | [CODE] |
-| "Test files" | none exist | [CODE] |
-| CRUD | Create, Read, Update exist for records. **Delete exists only for sessions** | [CODE] |
-| "Prefer Windows PowerShell commands" | At the start of development you said PowerShell scripts are blocked on your laptop and you use **Command Prompt**. So the docs give Command Prompt first, plus PowerShell versions that don't run scripts | [HISTORY] |
-| Git | Branch is `master`, with only **2 commits** ("First commit", "Backend"). All frontend and Method 4 work is **uncommitted** | [CODE] (`.git/HEAD`, `.git/logs/HEAD`) |
-| Extra files | `backend/routers/signed_flow.py`, `frontend/signed-cookie/`, `itsdangerous` package: leftovers of an abandoned variant, not wired in | [CODE] |
+| Topic | Implementation |
+|---|---|
+| Persistence | `models.py` describes the tables. Reads and writes (`db.add`, `db.get`, `db.commit`, `db.delete`) are performed in `services.py` |
+| Input validation | Pydantic schemas in `schemas.py` (name length, email format, allowed preference values), applied by FastAPI before any service code runs (422 on failure) |
+| Step rules | `services.py`: the record must exist for Step 2 (404), and a preference must be saved before Step 3 (409). Method 4 also requires a valid session (401) |
+| Access control | Methods 1–3 don't identify the user: any existing record id is accepted. Method 4 resolves the record from the user's own session. Authentication and authorization are out of scope |
+| Record id in Method 4 | the Step 1 response still contains the id, but the Method 4 pages don't use it; the cookie identifies the session |
+| Operations | create, read and update for registrations; delete only for sessions (logout, and the optional cleanup procedure). There's no list or delete endpoint for registrations |
+| Schema management | tables are created at start-up by `Base.metadata.create_all()`. There's no migration tool |
+| Tests | no automated tests. The manual test plan is in [TESTING_AND_TROUBLESHOOTING.md](TESTING_AND_TROUBLESHOOTING.md) |
+| Shell | commands are documented for Command Prompt, with PowerShell variants that don't require running scripts |
 
 ---
 
@@ -108,14 +92,14 @@ Each technology below is explained the same way: **what it is → why it's neede
 
 ### 3.1 Required software and versions
 
-| Software | Version | Source |
-|---|---|---|
-| Windows + VS Code + Command Prompt terminal | — | [HISTORY] |
-| Python | **3.13.15** | `venv/pyvenv.cfg` [CODE] |
-| PostgreSQL server + `psql` client | **[UNKNOWN]**: the version isn't recorded in the project | — |
-| Git | **[UNKNOWN]**: the version isn't recorded | — |
-| A modern browser (Chrome or Edge) with DevTools | — | — |
-| Python packages | see `requirements.txt` (FastAPI 0.165.0, Uvicorn 0.54.0, SQLAlchemy 2.1.9, psycopg 3.3.9, Pydantic 2.14.4, python-dotenv 1.2.4, email-validator 2.4.0) | [CODE] |
+| Software | Version |
+|---|---|
+| Windows + VS Code + Command Prompt terminal | — |
+| Python | **3.13.15** |
+| PostgreSQL server + `psql` client | not pinned by the project |
+| Git | not pinned by the project |
+| A modern browser (Chrome or Edge) with DevTools | — |
+| Python packages | see `requirements.txt` (FastAPI 0.165.0, Uvicorn 0.54.0, SQLAlchemy 2.1.9, psycopg 3.3.9, Pydantic 2.14.4, python-dotenv 1.2.4, email-validator 2.4.0) |
 
 ### 3.2 Python
 - **What:** a programming language. The backend is written in it.
@@ -129,18 +113,18 @@ Each technology below is explained the same way: **what it is → why it's neede
 - **Why:** packages installed for this project don't clash with other projects, and you know exactly what this project needs.
 - **How:** `python -m venv venv` creates it. **Activating** it (`venv\Scripts\activate` in Command Prompt) puts `venv\Scripts` first in your `PATH`, so `python`, `pip` and `uvicorn` mean the venv's copies. The prompt shows `(venv)`.
 - **In this POC:** `venv/` (git-ignored). Its `pyvenv.cfg` records Python 3.13.15.
-- **Connects to:** `requirements.txt` (recreate the venv anywhere), Uvicorn (installed only inside the venv, which is why `'uvicorn' is not recognized` appears when it isn't activated [HISTORY]).
+- **Connects to:** `requirements.txt` (recreate the venv anywhere), Uvicorn (installed only inside the venv, which is why `'uvicorn' is not recognized` appears when it isn't activated).
 
 ### 3.4 Packages and dependency management (pip, requirements.txt)
 - **What:** `pip` installs packages from PyPI. `requirements.txt` lists exact versions.
 - **Why:** anyone can recreate the same environment with `pip install -r requirements.txt`.
 - **How:** `pip freeze > requirements.txt` writes everything installed, *including dependencies of dependencies*. That's why the file has 26 lines although you installed about 6 packages.
-- **Extras:** `uvicorn[standard]` and `psycopg[binary]` install optional add-ons. In the frozen file they appear as separate packages (`watchfiles`, `httptools`, `websockets`, `psycopg-binary`). [CODE]
+- **Extras:** `uvicorn[standard]` and `psycopg[binary]` install optional add-ons. In the frozen file they appear as separate packages (`watchfiles`, `httptools`, `websockets`, `psycopg-binary`).
 
 ### 3.5 HTTP and HTTPS
 - **What:** the language browsers and servers speak. A **request** has a **method** (GET, POST, PATCH…), a **path** (`/api/records/7`), **headers** (`Content-Type`, `Cookie`…) and an optional **body** (JSON). A **response** has a **status code** (200, 201, 204, 401, 404, 409, 422, 500), headers (`Set-Cookie`, `content-type`) and a body.
-- **HTTPS** is HTTP encrypted with TLS. This POC runs on plain `http://127.0.0.1:8000` because it's local. In production it must be HTTPS, which is why the cookie has `secure=False` with the comment "must be True in production". [CODE]
-- **Status codes used in this POC [CODE]:**
+- **HTTPS** is HTTP encrypted with TLS. This POC runs on plain `http://127.0.0.1:8000` because it's local. In production it must be HTTPS, which is why the cookie has `secure=False` with the comment "must be True in production".
+- **Status codes used in this POC:**
 
 | Code | Meaning | Produced by |
 |---|---|---|
@@ -149,16 +133,16 @@ Each technology below is explained the same way: **what it is → why it's neede
 | 204 | No Content | `POST /api/session/logout` |
 | 401 | no valid credentials | `SessionNotFound` → `main.session_not_found` |
 | 404 | not found | `RecordNotFound` → `main.record_not_found`, or no matching route/file |
-| 405 | method not allowed | right path, wrong method [INFERRED] |
+| 405 | method not allowed | right path, wrong method |
 | 409 | conflict with current state | `StepNotAllowed` → `main.step_not_allowed` |
 | 422 | invalid input | FastAPI/Pydantic validation (`schemas.py`, `record_id: int`) |
-| 500 | server bug | any exception without a handler [INFERRED] |
+| 500 | server bug | any exception without a handler |
 
 ### 3.6 REST APIs and JSON
 - **REST** is a convention: URLs name **resources** (`/api/records/7`) and methods say **what to do** (GET = read, POST = create, PATCH = partly update, DELETE = remove).
 - **JSON** is the text format for data: `{"name": "Rana", "email": "rana@example.com"}`.
 - **In this POC:** the routers define the REST endpoints. `schemas.py` defines the JSON shapes. `api.js` sends and parses JSON.
-- **Note:** logout is `POST /api/session/logout` (an action, not a resource). That's a common, practical choice: it changes state, so it must not be a GET. [CODE]
+- **Note:** logout is `POST /api/session/logout` (an action, not a resource). That's a common, practical choice: it changes state, so it must not be a GET.
 
 ### 3.7 FastAPI (and Starlette)
 - **What:** a Python web framework. **Starlette** is the toolkit underneath it: requests, responses, cookies, `StaticFiles`.
@@ -190,12 +174,12 @@ Each technology below is explained the same way: **what it is → why it's neede
 - **What:** a relational database server. Data lives in **tables** with **rows** and **columns**.
 - **Why:** the records must survive server restarts and be shared by all users.
 - **How:** a server process (usually a Windows service) listens on port **5432**. Programs connect with a username and password. A server holds **databases**; a database holds **schemas** (default `public`); a schema holds **tables**.
-- **In this POC:** the existing database **`aiden`**, user **`aiden_user`** (from `.env.example`) [CODE]. Tables `nav_records` and `nav_sessions`. The `nav_` prefix avoids clashes with tables from your previous project in the same database [HISTORY].
+- **In this POC:** the existing database **`aiden`**, user **`aiden_user`** (from `.env.example`). Tables `nav_records` and `nav_sessions`. The `nav_` prefix keeps them separate from other applications' tables in the same database.
 
 ### 3.11 Database driver (psycopg 3)
 - **What:** the library that actually talks to PostgreSQL over the network.
 - **Why:** SQLAlchemy writes SQL, but it needs a driver to send it.
-- **How:** chosen by the `+psycopg` part of `DATABASE_URL`. Without it, SQLAlchemy would look for the older `psycopg2`, which isn't installed. [INFERRED]
+- **How:** chosen by the `+psycopg` part of `DATABASE_URL`. Without it, SQLAlchemy would look for the older `psycopg2`, which isn't installed.
 - **File:** none directly. It's used through `create_engine(DATABASE_URL)` in `database.py`.
 
 ### 3.12 SQLAlchemy 2 (ORM)
@@ -206,7 +190,7 @@ Each technology below is explained the same way: **what it is → why it's neede
   - **Session** (`SessionLocal()` → `db`): one unit of work. It tracks objects you `add` or change and sends everything on `commit()`.
   - **Declarative models** (`NavRecord`, `NavSession`): classes that inherit `Base`.
   - **`Base.metadata.create_all(engine)`** creates missing tables.
-- **SQL logging:** `create_engine(..., echo=True)` prints every SQL statement in the Uvicorn terminal. [CODE] This is how you see the real SQL. These docs don't quote SQL that hasn't been observed.
+- **SQL logging:** `create_engine(..., echo=True)` prints every SQL statement in the Uvicorn terminal. This is how you see the real SQL. These docs don't quote SQL that hasn't been observed.
 
 ### 3.13 Pydantic
 - **What:** data validation with type hints.
@@ -226,7 +210,7 @@ Each technology below is explained the same way: **what it is → why it's neede
 
 ### 3.16 Cookies and HTTP headers
 - **What:** a cookie is a small `name=value` that the **server** asks the browser to store, via the `Set-Cookie` **response header**. The browser then sends it back **automatically** in the `Cookie` **request header**.
-- **In this POC:** `start_flow()` sets `nav_session=<random token>` with `HttpOnly`, `SameSite=lax`, `Max-Age=1800`. `current_session()` reads it. `logout()` deletes it. [CODE]
+- **In this POC:** `start_flow()` sets `nav_session=<random token>` with `HttpOnly`, `SameSite=lax`, `Max-Age=1800`. `current_session()` reads it. `logout()` deletes it.
 - **Headers used in this POC:** `Content-Type: application/json` (added by `api.js` when there is a body), `Set-Cookie` / `Cookie` (Method 4), `content-type: application/json` on API responses.
 
 ### 3.17 Server-side sessions
@@ -241,7 +225,7 @@ Each technology below is explained the same way: **what it is → why it's neede
 - **Origin** = scheme + host + **port** (`http://127.0.0.1:8000`).
 - **Site** = scheme + host, ignoring the port.
 - **CORS** is the browser's rule for letting a page from one origin read responses from **another** origin.
-- **In this POC:** pages and API share **one origin**, so no CORS is needed. That's why `main.py` has no CORS middleware. [CODE] (Earlier in development the pages ran on port 5500 and CORS *was* needed [HISTORY].)
+- **In this POC:** pages and API share **one origin**, so no CORS is needed. That's why `main.py` has no CORS middleware.
 
 ---
 
@@ -265,130 +249,82 @@ The word "session" appears in four unrelated places in this project. Mixing them
 
 ---
 
-## 5. How the project was built, step by step
+## 5. Implementation steps
 
-This reconstruction comes from **the development conversation** [HISTORY] and is checked against the **current code** [CODE]. Where the two differ (code that changed later), both are mentioned.
+The system is built in the following order. Each step lists what it adds, the files involved, and why it's needed. Sections 6 and 7 explain the resulting code in detail.
 
-> **Git history check [CODE]:** `.git/logs/HEAD` shows only two commits: *"First commit"* (project setup) and *"Backend"* (after Phase 1). Everything from the frontend onwards exists only as uncommitted files. Commit soon: see COMMANDS_REFERENCE.md → Git.
+### 5.1 Project setup
+- **What:** a project folder at `C:\dev\navigation-poc`, a Git repository, and a `.gitignore`.
+- **Why:** version control from the start. The folder sits outside cloud-synchronised folders, because sync tools can lock or corrupt the many small files in `venv/` and `.git/`.
+- **Files:** `.gitignore` (ignores `venv/`, `.env`, `__pycache__/`, `*.dump`, and `cookies.txt`, which the curl tests create). It's created before the virtual environment, so Git never sees the venv's files.
 
-### Step 1: Project initialization
-- **What:** created the project folder and a Git repository.
-- **Why:** a clean, version-controlled home for the code.
-- **History:** the folder was first created inside **OneDrive** (`…\OneDrive - …\Desktop\AI-E\Navigation-POC`). It was moved to **`C:\dev\navigation-poc`**, because OneDrive syncing locks the venv's and `.git`'s many small files and corrupted a venv in a previous project. [HISTORY]
-- **Commands:** `mkdir C:\dev\navigation-poc`, then `git init`. The suggested `git init -b main` would have named the branch `main`, but `.git/HEAD` says **`master`** [CODE]. Either works.
-- **Then:** `.gitignore` was written **before** the venv existed, so Git never sees the venv's files. [HISTORY] [CODE]
-- **Concepts first:** Git repository, `.git` folder (deleting it deletes history but not your files), `.gitignore`.
+### 5.2 Python environment
+- **What:** Python 3.13 (the venv records 3.13.15) and a virtual environment: `python -m venv venv`, then `venv\Scripts\activate`. In VS Code, the interpreter is set to `.\venv\Scripts\python.exe`.
+- **Why:** isolates the project's packages from other projects and from the global Python installation.
 
-### Step 2: Creating the folder structure
-- **What:** `backend/` (with `routers/`) and `frontend/` (one folder per method + `shared/`).
-- **Why:** **layers**: each backend file has one job, so things stay findable as the project grows (see section 8, and the MVC notes in ARCHITECTURE_AND_NAVIGATION_FLOWS.md).
-- **Files:** `backend/__init__.py`, `backend/routers/__init__.py` (empty package markers), placeholders for `main.py`, `database.py`, `models.py`, `schemas.py`, `services.py`, `routers/records.py`. [HISTORY]
-- **Concept:** Git tracks files, not folders. An empty `frontend/` folder doesn't appear in `git status` until it contains a file. [HISTORY]
+### 5.3 Dependencies
+- **Command:** `pip install fastapi "uvicorn[standard]" sqlalchemy "psycopg[binary]" python-dotenv email-validator`, then `pip freeze > requirements.txt`.
+- **Purpose of each:** FastAPI (web framework) · Uvicorn (server) · SQLAlchemy (ORM) · psycopg (PostgreSQL driver) · python-dotenv (loads `.env`) · email-validator (needed by `EmailStr`).
+- `requirements.txt` is committed; `venv/` is not. Any machine can recreate the environment with `pip install -r requirements.txt`.
 
-### Step 3: Setting up Python
-- **What:** checked `python --version` → Python 3.13 (the venv records **3.13.15** [CODE]).
-- **Why:** all backend libraries need Python, and the venv is built from it.
+### 5.4 Database configuration
+- **What:** `.env` holds the real `DATABASE_URL` (git-ignored); `.env.example` is the committed template. The application uses the PostgreSQL database `aiden` with user `aiden_user`.
+- **Why:** credentials never appear in code or in Git. Special characters in the password must be percent-encoded in the URL (`@` → `%40`).
+- **Tables:** `nav_records` and `nav_sessions` are created automatically at start-up by `Base.metadata.create_all()`. The `nav_` prefix keeps them separate from other tables in the same database. `create_all` creates missing tables only; it never alters existing ones.
 
-### Step 4: Creating the virtual environment
-- **Commands:** `python -m venv venv` → `venv\Scripts\activate` → `where python` (the first line must be `…\navigation-poc\venv\Scripts\python.exe`). In VS Code: *Python: Select Interpreter* → `.\venv\Scripts\python.exe`. [HISTORY]
-- **Why:** isolates this project's packages.
-- **Next step depends on it:** packages must be installed *into* the venv.
-- **Concept:** without activation, `pip install` installs into the **global** Python, not the project folder. [HISTORY]
+### 5.5 Folder structure and layers
+- **What:** `backend/` with `main.py`, `database.py`, `models.py`, `schemas.py`, `services.py` and `routers/`; `frontend/` with `shared/` and one folder per method.
+- **Why:** each backend file has a single responsibility (see section 8.2 and ARCHITECTURE_AND_NAVIGATION_FLOWS.md §2).
 
-### Step 5: Installing dependencies
-- **Command:** `pip install fastapi "uvicorn[standard]" sqlalchemy "psycopg[binary]" python-dotenv email-validator`, then `pip freeze > requirements.txt`. [HISTORY]
-- **Why each:** FastAPI (framework) · Uvicorn (server) · SQLAlchemy (ORM) · psycopg (PostgreSQL driver) · python-dotenv (`.env`) · email-validator (needed by `EmailStr`).
-- **Later:** `itsdangerous` was installed for the signed-cookie variant, which was then dropped. It's still in `requirements.txt`. [CODE]
-- **Concept:** commit `requirements.txt` (the shopping list), never `venv/` (the fridge full of groceries).
+### 5.6 Database layer
+- **Files:** `database.py` (Engine with connection pool, `SessionLocal`, `Base`, `get_db`) and `models.py` (`NavRecord`, `NavSession`).
+- **Design point:** `preference` is the only nullable column of `nav_records`, because Step 1 creates the row before a preference exists. That `NULL` is what the Step 3 rule checks.
 
-### Step 6: Configuring PostgreSQL access
-- **What:** created `.env` (real `DATABASE_URL`) and `.env.example` (template). Checked the login with `psql -h localhost -U aiden_user -d aiden`, then `\conninfo` and `\dt`. [HISTORY]
-- **Decision:** **reuse the existing database `aiden` and user `aiden_user`** instead of creating new ones. [HISTORY] [CODE: `.env.example`]
-- **Concepts:** connection URL parts. **Special characters in a password must be percent-encoded** in the URL (`@` → `%40`). [HISTORY]
+### 5.7 Request and response schemas
+- **File:** `schemas.py`: `RecordCreate`, `PreferenceUpdate`, `RecordOut`.
+- **Why:** automatic 422 responses for invalid input, and exact control over which fields leave the server. The client can never set `id`.
 
-### Step 7: "Creating the database"
-- **What actually happened:** **no new database was created.** Only **tables** are created, automatically, by `Base.metadata.create_all(bind=engine)` in `main.py` when the app starts. [CODE]
-- **Decision:** prefix tables with `nav_` so they can't clash with your previous project's tables in the same `public` schema. `create_all` silently **skips** existing tables and never changes them, so a clash would cause confusing "column does not exist" errors. [HISTORY]
+### 5.8 Services
+- **File:** `services.py`: `create_record`, `get_record`, `set_preference`, `get_review` for registrations; `create_session`, `get_valid_session`, `delete_session` for Method 4; and the exceptions `RecordNotFound`, `StepNotAllowed`, `SessionNotFound`.
+- **Why:** the business rules are written once, independent of HTTP, and shared by both routers.
 
-### Step 8: Creating the database models
-- **Files:** `backend/database.py` (Engine, `SessionLocal`, `Base`, `get_db`), `backend/models.py` (`NavRecord` first; `NavSession` added in Method 4). [CODE]
-- **Why:** SQLAlchemy needs to know the table shapes. `Base` collects them so `create_all` can create them.
-- **Concept:** `preference` is the only nullable column, because Step 1 creates the row **before** a preference exists. That `NULL` is exactly what the Step 3 guard checks. [CODE]
+### 5.9 Routers
+- **Files:** `routers/records.py` (Methods 1–3, `/api/records/...`) and `routers/session_flow.py` (Method 4, `/api/session/...`).
+- **Why:** each route maps an HTTP method and path to one service call; each function body is a single line.
 
-### Step 9: Creating request and response schemas
-- **File:** `backend/schemas.py`: `RecordCreate`, `PreferenceUpdate`, `RecordOut`. [CODE]
-- **Why:** automatic **422** for bad input, and control over exactly which fields leave the server.
-- **Concept:** the client must never choose the id, so `RecordCreate` has no `id`. Extra fields such as `"id": 999` are silently ignored by Pydantic's default settings. [HISTORY] [INFERRED]
+### 5.10 Application wiring
+- **File:** `main.py`: creates the tables, maps business exceptions to status codes (404 / 409 / 401), attaches both routers, and serves `frontend/` through `StaticFiles`. The static mount must be registered last.
+- **Why:** pages and API share one origin (`http://127.0.0.1:8000`), so no CORS configuration is needed.
 
-### Step 10: Implementing services
-- **File:** `backend/services.py`: first `create_record`, `get_record` with the exceptions `RecordNotFound` / `StepNotAllowed`; then `set_preference`, `get_review`; later `create_session`, `get_valid_session`, `delete_session`, `SessionNotFound`. [CODE]
-- **Why:** business rules in one place, independent of HTTP, and reusable by both routers.
+### 5.11 Shared frontend
+- **Files:** `shared/api.js` (`apiRequest`: one place for `fetch`, the `response.ok` check and error handling), `shared/style.css`, `shared/debug.js` (debug panel), and `index.html`.
 
-### Step 11: Implementing routers
-- **Files:** `backend/routers/records.py` (Methods 1–3), later `backend/routers/session_flow.py` (Method 4). [CODE]
-- **Why:** each route maps **method + path → function** and translates HTTP input into service calls.
-- **Concept:** route order matters. A specific path like `/latest` must come before `/{record_id}`, or FastAPI tries to read `"latest"` as an int and answers 422. (Not an issue with the current routes.) [HISTORY]
+### 5.12 Method 1: query parameter
+- **Files:** `query-param/step1.html`, `step2.html`, `step3.html`. The id is written into every URL (`location.assign(\`step2.html?id=${record.id}\`)`) and read with `URLSearchParams`.
 
-### Step 12: Wiring everything in `main.py`
-- **History of `main.py`** [HISTORY]:
-  1. Created with `create_all`, the `app`, and a `/api/health` test route.
-  2. `include_router(records.router)` added.
-  3. Exception handlers added: `RecordNotFound` was first showing up as a **500** until a handler turned it into **404**.
-  4. `CORSMiddleware` added, while the pages ran on port 5500.
-  5. `include_router(session_flow.router)` + the `SessionNotFound` → 401 handler.
-  6. `allow_credentials=True` added for cookies across origins.
-  7. `StaticFiles` mount added ("Option B").
-  8. **Simplification:** CORS and `/api/health` removed, docstring added.
-- **Current state:** see section 6.7. [CODE]
+### 5.13 Methods 2 and 3: sessionStorage and localStorage
+- **Files:** `session-storage/` and `local-storage/`. They're identical to Method 1 except for the lines that **write** (`setItem("recordId", …)`) and **read** (`getItem("recordId")`) the id. The API calls are unchanged.
 
-### Step 13: Serving the HTML pages through FastAPI
-- **History:** pages were first served by a second server on port **5500** (VS Code Live Server was discussed; `python -m http.server 5500 --bind 127.0.0.1 --directory frontend` was used). That made pages and API **different origins** and required CORS. Later `app.mount("/", StaticFiles(...))` let Uvicorn serve everything, and the second server was dropped. [HISTORY]
-- **Current:** one server, `http://127.0.0.1:8000/`. [CODE]
+### 5.14 Method 4: cookie + server session
+- **Backend:** the `NavSession` model; `create_session` / `get_valid_session` / `delete_session`; `session_flow.py` with `start_flow` (sets the cookie), the `current_session` dependency, three session-based routes, and `logout`.
+- **Frontend:** `cookie-session/` pages that store and read no id. They call `/api/session/...`, and the browser sends the cookie automatically.
 
-### Step 14: The shared `api.js` helper
-- **What:** `apiRequest()` wraps `fetch`, checks `response.ok`, and turns failures into `Error` objects with `.status`. [CODE]
-- **History:** it first had `API_BASE = "http://127.0.0.1:8000"`, then `credentials: "include"` (for cookies across origins), then a port-based `API_BASE` switch. All of this was removed in the simplification, because one origin needs none of it. [HISTORY]
+### 5.15 Step guards
+- **Client side** (user experience): the `/^\d+$/` id check and redirects on 404/409 (Methods 1–3), or on 401/409 (Method 4), using `location.replace`.
+- **Server side** (enforcement): `get_record` → 404, `get_review` → 409, `get_valid_session` → 401.
 
-### Step 15: The query-parameter implementation (Method 1)
-- `query-param/step1.html` → `step2.html` (+ client guard) → `step3.html` (+ guard). The id is passed in every URL. [CODE]
-- **Built first** because it's the simplest and the others are copies with small changes.
+### 5.16 Session expiry, logout and cleanup
+- **Expiry:** `expires_at = now + 30 min` in the session row (checked by the server), and `Max-Age=1800` on the cookie (applied by the browser).
+- **Logout:** `POST /api/session/logout` deletes the session row (never the registration) and expires the cookie.
+- **Cleanup:** `backend/sql/procedures.sql` defines `nav_delete_expired_sessions()` for removing expired rows. It's run manually.
 
-### Step 16: The sessionStorage implementation (Method 2)
-- Copied the Method 1 pages. Changed only the lines that **write** (`sessionStorage.setItem`) and **read** (`sessionStorage.getItem`) the id. Navigation URLs became plain `step2.html` / `step3.html`. [HISTORY] [CODE]
-- **Lesson:** the **API calls did not change at all**.
+### 5.17 Back/forward cache handling
+- **What:** a `pageshow` handler in `cookie-session/step2.html` and `step3.html` reloads the page when the browser restores it from the back/forward cache.
+- **Why:** a restored page doesn't rerun its scripts, so without the reload, pressing Back after logout could display the previous user's data.
 
-### Step 17: The localStorage implementation (Method 3)
-- Copied the Method 2 pages and replaced `sessionStorage` with `localStorage`. (The pages were created a little later than the concept was taught.) [HISTORY] [CODE]
-
-### Step 18: The cookie + server-session implementation (Method 4)
-- **Backend:** `NavSession` model → `create_session` / `get_valid_session` → `session_flow.py` with `start_flow` (`set_cookie`), the `current_session` dependency, three cookie-based routes → `delete_session` + `logout`. [CODE]
-- **Frontend:** `cookie-session/` pages that store and read **no id**. They just call `/api/session/...`. [CODE]
-
-### Step 19: Step guards
-- **Client guards** (convenience): the `/^\d+$/` id check + redirect on 404/409 (Methods 1–3), and redirect on 401/409 (Method 4). All redirects use `location.replace` so the Back button doesn't trap users. [CODE]
-- **Server guards** (enforcement): `get_record` → 404, `get_review` → 409, `get_valid_session` → 401. [CODE]
-
-### Step 20: Logout and expiry
-- **Expiry:** `expires_at = now + 30 min` in the row (checked by the server) and `Max-Age=1800` on the cookie (obeyed by the browser). [CODE]
-- **Logout:** `POST /api/session/logout` → `delete_session` deletes the **session row only** (never the record) + `delete_cookie`. [CODE]
-- **Cleanup:** `backend/sql/procedures.sql` → `CALL nav_delete_expired_sessions();` removes expired rows. Optional and manual. [CODE]
-
-### Step 21: The debug panel
-- **Files:** `shared/debug.js` + `.debug-panel` style in `shared/style.css`, loaded by every page. [CODE]
-- **Why:** compare the methods at a glance: how you arrived (`navigate`/`reload`/`back_forward`), URL, storage contents, cookies visible to JavaScript, history length.
-
-### Step 22: Testing and fixing issues [HISTORY]
-
-| Problem found | Cause | Fix |
-|---|---|---|
-| Folder inside OneDrive | sync locks/corrupts venv & `.git` | moved to `C:\dev\navigation-poc` |
-| `RecordNotFound` showed as **500** | no exception handler | handlers in `main.py` (404/409/401) |
-| CORS error from the `:5500` page | different origin | `CORSMiddleware` (later removed with one-origin hosting) |
-| `'uvicorn' is not recognized…` [RUNTIME] | venv not activated in that terminal | `venv\Scripts\activate` |
-| **Back after logout showed personal data** | page restored from the back/forward cache without running scripts | `pageshow` handler → `location.reload()` in `cookie-session/step2.html` and `step3.html` |
-| Two tabs in Method 3/4 overwrite each other | one shared storage / one cookie per browser | documented as a property of those methods |
-| "Cannot reach the server. Is Uvicorn running?" on cookie-session Step 1 [RUNTIME] | after simplification, a page still opened from the old `:5500` origin sent API calls to the stopped server (most likely cause; the address bar wasn't confirmed) | open pages from `http://127.0.0.1:8000/` |
-| Expired session rows accumulate | nobody deletes them | `procedures.sql` cleanup procedure |
+### 5.18 Verification
+- **SQL:** `echo=True` in `database.py` prints every SQL statement in the Uvicorn log.
+- **Tests:** the 18-test manual plan, debugging exercises and troubleshooting guide are in [TESTING_AND_TROUBLESHOOTING.md](TESTING_AND_TROUBLESHOOTING.md).
 
 ---
 
@@ -440,7 +376,7 @@ def get_db():
 | `from dotenv import load_dotenv` | python-dotenv | reads `.env` |
 | `from sqlalchemy import create_engine` | builds the Engine | connection + pool |
 | `from sqlalchemy.orm import DeclarativeBase, sessionmaker` | ORM building blocks | models and DB sessions |
-| `load_dotenv()` | finds `.env` (searching upward from this file's folder) and loads each line as an environment variable [INFERRED: python-dotenv's documented search] | so `os.getenv` sees `DATABASE_URL` |
+| `load_dotenv()` | finds `.env` (searching upward from this file's folder) and loads each line as an environment variable | so `os.getenv` sees `DATABASE_URL` |
 | `DATABASE_URL = os.getenv(...)` + `if not …: raise RuntimeError` | **fail fast** with a clear message if `.env` is missing | otherwise a cryptic error later |
 | `engine = create_engine(DATABASE_URL, echo=True)` | creates the Engine. **Lazy:** it doesn't connect yet. `echo=True` logs SQL | one Engine for the whole app; its connection pool reuses expensive connections |
 | `SessionLocal = sessionmaker(bind=engine)` | a **factory**: each `SessionLocal()` is a new DB session tied to the engine | one DB session per request |
@@ -449,7 +385,7 @@ def get_db():
 
 - **Called by:** `main.py` (imports `Base`, `engine`). `models.py` (imports `Base`). `records.py` / `session_flow.py` (use `Depends(get_db)`).
 - **Talks to:** `.env` (file), PostgreSQL (through psycopg, on first use).
-- **Uncommitted work is rolled back** when the session closes without `commit()`. [INFERRED: SQLAlchemy default] That's why every service function that writes calls `db.commit()`.
+- **Uncommitted work is rolled back** when the session closes without `commit()`. That's why every service function that writes calls `db.commit()`.
 
 ### 6.2 `backend/models.py`: the two tables
 
@@ -489,7 +425,7 @@ class NavSession(Base):
 
 **Key ideas:**
 - `Mapped[str]` means **NOT NULL**. `Mapped[str | None]` means **NULL allowed**. The type hint decides it.
-- `primary_key=True` on an `int` makes PostgreSQL **generate** the numbers (1, 2, 3…). Exactly how (SERIAL or IDENTITY) is **[UNKNOWN]**; check with `\d nav_records`.
+- `primary_key=True` on an `int` makes PostgreSQL **generate** the numbers (1, 2, 3…). Whether the column uses SERIAL or IDENTITY can be checked with `\d nav_records`.
 - `String(100)` becomes `VARCHAR(100)`, a maximum length enforced by the database itself (the last line of defence behind Pydantic).
 - `DateTime(timezone=True)` stores a timezone-aware time. `server_default=func.now()` makes **PostgreSQL** fill in the time on insert.
 - `ForeignKey("nav_records.id", ondelete="CASCADE")`: a session must point to an existing record, and **deleting a record deletes its sessions automatically**. (The app never deletes records; this only matters if you delete one by hand in psql.)
@@ -665,7 +601,7 @@ def review_record(record_id: int, db: Session = Depends(get_db)):
 ```
 
 - **`APIRouter(prefix=..., tags=...)`:** a group of routes. Every path starts with `/api/records`, and `tags` groups them in `/docs`.
-- **`@router.post("")`:** the empty string means exactly `/api/records`. Using `"/"` would create `/api/records/` and cause redirect confusion. [HISTORY]
+- **`@router.post("")`:** the empty string means exactly `/api/records`. Using `"/"` would create `/api/records/` and cause redirect confusion.
 - **Parameter sources:**
   - `data: RecordCreate` → **JSON body**, validated → 422 if invalid
   - `record_id: int` → **path parameter**, converted to int → 422 if not a number
@@ -696,7 +632,7 @@ def start_flow(data: RecordCreate, response: Response, db: Session = Depends(get
     return record
 ```
 - **`response: Response`:** FastAPI hands over the outgoing response early, so you can add headers or cookies while still `return`ing a normal object.
-- **Two commits:** the record and the session are saved in two separate transactions. If the second failed, a record without a session would remain. That's acceptable for a POC; real apps use one transaction. [CODE] [HISTORY]
+- **Two commits:** the record and the session are saved in two separate transactions. If the second failed, a record without a session would remain. That's acceptable for a POC; real apps use one transaction.
 - **`set_cookie`** writes the `Set-Cookie` header. See COOKIES_SESSIONS_AND_SECURITY.md for each attribute.
 
 **Block B: the look-up dependency**
@@ -710,7 +646,7 @@ def current_session(
 ```
 - **`Cookie(default=None, alias=COOKIE_NAME)`:** read the `nav_session` cookie from the request. If it's missing, `token` is `None`, not an error.
 - **It's a dependency, not a route:** routes write `Depends(current_session)`, and FastAPI runs it **before** the route body. If it raises `SessionNotFound`, the route never runs and the client gets 401.
-- **One DB session per request:** the route and `current_session` both ask for `get_db`, and FastAPI calls it **once per request** and shares the result. [INFERRED: FastAPI's documented dependency caching]
+- **One DB session per request:** the route and `current_session` both ask for `get_db`, and FastAPI calls it **once per request** and shares the result.
 
 **Block C: the three protected routes**
 
@@ -736,7 +672,7 @@ def logout(
 ```
 - **POST, not GET:** GETs must never change anything (links, prefetching and other websites can trigger GETs).
 - **No `Depends(current_session)`:** logout must work even when the session has already expired.
-- **`delete_cookie`** sends a `Set-Cookie` that expires the cookie immediately. [INFERRED: Starlette behaviour; visible in DevTools]
+- **`delete_cookie`** sends a `Set-Cookie` that expires the cookie immediately.
 - **204:** success with no body.
 
 ### 6.7 `backend/main.py`: wiring everything together
@@ -769,10 +705,10 @@ app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 **What happens when Uvicorn starts, in order:**
 
-1. Python imports `backend.main`. Its imports load `backend.models`, which imports `backend.database`. That runs `load_dotenv()`, reads `DATABASE_URL` and creates the `engine`. [CODE]
+1. Python imports `backend.main`. Its imports load `backend.models`, which imports `backend.database`. That runs `load_dotenv()`, reads `DATABASE_URL` and creates the `engine`.
 2. Importing `models` **defines** `NavRecord` and `NavSession`, which registers both tables in `Base.metadata`. That's why `from backend import models  # noqa: F401` exists even though `main.py` never uses the name `models`.
-3. `Base.metadata.create_all(bind=engine)` opens the **first real connection** and creates any missing table. If PostgreSQL is down or the password is wrong, **start-up fails here**. [INFERRED]
-4. `app = FastAPI(...)` creates the application, and FastAPI registers `/docs` and `/openapi.json`. [INFERRED]
+3. `Base.metadata.create_all(bind=engine)` opens the **first real connection** and creates any missing table. If PostgreSQL is down or the password is wrong, **start-up fails here**.
+4. `app = FastAPI(...)` creates the application, and FastAPI registers `/docs` and `/openapi.json`.
 5. The three exception handlers register the translation **business error → HTTP status**, once for the whole app.
 6. `include_router` attaches all `/api/records/...` and `/api/session/...` routes.
 7. `app.mount("/", StaticFiles(..., html=True))` serves files from `frontend/` for every other path. `html=True` makes `/` serve `index.html`. It **must be last**, because a mount at `/` matches everything.
@@ -788,10 +724,7 @@ AS $$
   DELETE FROM nav_sessions WHERE expires_at < now();
 $$;
 ```
-This stores a small program **inside PostgreSQL**. `CREATE OR REPLACE` makes the file safe to run again. Run it with `CALL nav_delete_expired_sessions();`. **No Python code calls it.** [CODE] Whether it exists in your database is **[UNKNOWN]**.
-
-### 6.9 `backend/routers/signed_flow.py` (leftover)
-Defines `/api/signed/...` routes using Starlette's `request.session`. It is **not imported by `main.py`**, so these routes don't exist at runtime. [CODE] Safe to delete.
+This stores a small program **inside PostgreSQL**. `CREATE OR REPLACE` makes the file safe to run again. Run it with `CALL nav_delete_expired_sessions();`. **No Python code calls it.** To check whether it has been loaded into the database, run `\df nav_*` in psql.
 
 ---
 
@@ -800,12 +733,12 @@ Defines `/api/signed/...` routes using Starlette's `request.session`. It is **no
 ### 7.1 How pages are found (frontend file-based routing)
 `StaticFiles` maps **URL path → file in `frontend/`**:
 `http://127.0.0.1:8000/query-param/step2.html?id=7` → `frontend/query-param/step2.html`.
-The `?id=7` part is **ignored by the server**; only the page's JavaScript reads it. [CODE] [INFERRED]
+The `?id=7` part is **ignored by the server**; only the page's JavaScript reads it.
 
 All links and script paths are **relative** (`step2.html`, `../shared/api.js`). They're resolved from the current page's folder, so they keep working no matter where the site is hosted.
 
 ### 7.2 `frontend/index.html`
-A start page with an ordered list (`<ol>`) of four links, one per method's `step1.html`. It loads `shared/style.css` in `<head>` and `shared/debug.js` before `</body>`. No API calls. [CODE]
+A start page with an ordered list (`<ol>`) of four links, one per method's `step1.html`. It loads `shared/style.css` in `<head>` and `shared/debug.js` before `</body>`. No API calls.
 
 ### 7.3 `frontend/shared/style.css`
 | Rule | Effect |
@@ -877,7 +810,7 @@ window.addEventListener("pageshow", (event) => renderDebugPanel(event.persisted)
 - `performance.getEntriesByType("navigation")[0].type` is the **browser's own record** of how the page was loaded: `navigate` (link, typed URL, `location.assign`/`replace`, form), `reload` (F5) or `back_forward`.
 - `pageshow` fires on every display of the page, including when the browser **restores it from the back/forward cache**. In that case `event.persisted` is `true`, and the panel says "restored from page cache".
 - `{ ...sessionStorage }` / `{ ...localStorage }` copy all stored keys into an object for display.
-- `document.cookie` shows only cookies **not** marked HttpOnly. The `nav_session` cookie is HttpOnly, so it **never** appears here, even while it's being sent. [CODE] [INFERRED]
+- `document.cookie` shows only cookies **not** marked HttpOnly. The `nav_session` cookie is HttpOnly, so it **never** appears here, even while it's being sent.
 - `history.length` is the number of entries in this tab's history. It grows with `location.assign`, but not with `location.replace`.
 - Values are inserted with `textContent` (shown as text, never run as HTML).
 - **It never changes storage or navigation.** It's purely an observer.
@@ -982,7 +915,7 @@ if (!/^\d+$/.test(id ?? "")) {
   loadReview();
 }
 ```
-`loadReview()` calls `GET /api/records/${id}/review`, fills the `<dd>` elements with `textContent`, converts `created_at` with `new Date(...).toLocaleString()` (your local time format), and un-hides `#summary`. On error: **404 → `replace("step1.html")`, 409 → `replace(\`step2.html?id=${id}\`)`**. [CODE]
+`loadReview()` calls `GET /api/records/${id}/review`, fills the `<dd>` elements with `textContent`, converts `created_at` with `new Date(...).toLocaleString()` (your local time format), and un-hides `#summary`. On error: **404 → `replace("step1.html")`, 409 → `replace(\`step2.html?id=${id}\`)`**.
 The `change-link` line shows Method 1's maintenance cost: the static `href="step2.html"` has no id, so the script must rebuild it.
 
 ### 7.7 Method 2 (`session-storage/`) and Method 3 (`local-storage/`): only the differences
@@ -996,11 +929,11 @@ The `change-link` line shows Method 1's maintenance cost: the static `href="step
 | step3 on 409 | `location.replace(\`step2.html?id=${id}\`)` | `location.replace("step2.html")` | same as Method 2 |
 | API calls | `/api/records/...` | **identical** | **identical** |
 
-`setItem` stores **strings**: `7` becomes `"7"`, which is why the same regex guard works. `getItem` returns `null` when nothing is stored. **Nothing in the project ever calls `removeItem`** [CODE], so a stored id stays until it's overwritten by the next Step 1, or cleared by the browser.
+`setItem` stores **strings**: `7` becomes `"7"`, which is why the same regex guard works. `getItem` returns `null` when nothing is stored. **Nothing in the project ever calls `removeItem`**, so a stored id stays until it's overwritten by the next Step 1, or cleared by the browser.
 
 ### 7.8 Method 4 pages (`cookie-session/`)
 
-**step1:** `await apiRequest("/api/session/record", "POST", { name, email });` then `location.assign("step2.html")`. The returned record **is not stored**. The response's `Set-Cookie` header did the important work (the browser stores the cookie automatically). [CODE]
+**step1:** `await apiRequest("/api/session/record", "POST", { name, email });` then `location.assign("step2.html")`. The returned record **is not stored**. The response's `Set-Cookie` header did the important work (the browser stores the cookie automatically).
 
 **step2:**
 ```js
@@ -1037,7 +970,7 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
 ```
-When the browser shows a page from its back/forward cache, **the page's scripts don't run again**, so the guard would be skipped. After logout, pressing Back could then show your name and email again. This handler forces a real reload, so the guard asks the server, which answers 401 and sends you to Step 1. [CODE] [HISTORY: found by experiment, then fixed]
+When the browser shows a page from its back/forward cache, **the page's scripts don't run again**, so the guard would be skipped. After logout, pressing Back could then show your name and email again. This handler forces a real reload, so the guard asks the server, which answers 401 and sends you to Step 1.
 
 ---
 
